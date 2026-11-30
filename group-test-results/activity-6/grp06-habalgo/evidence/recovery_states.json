@@ -1,6 +1,0 @@
-{
-  "original": "SET\nSET\nSET\nSET\n",
-  "after_incident": "SET\nSET\nSET\nSET\n2|G05-A6-LATE-06\n",
-  "verified_snapshot": "SET\nSET\nSET\nSET\n1|G05-A6-RECOVER-06\n",
-  "recovered": "SET\nSET\nSET\nSET\n1|G05-A6-RECOVER-06\n"
-}

@@ -10,9 +10,23 @@ class UserRepository {
     public function getAll(): array {
         $stmt = $this->connection->prepare(
             'SELECT user_id, full_name, student_number, email, phone_number,
-                default_contact_pref, created_at
+                default_contact_pref, registration_status, reviewed_by, reviewed_at,
+                created_at
             FROM users
             ORDER BY created_at DESC, user_id DESC'
+        );
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function getPending(): array {
+        $stmt = $this->connection->prepare(
+            'SELECT user_id, full_name, student_number, email, phone_number,
+                default_contact_pref, registration_status, reviewed_by, reviewed_at,
+                created_at
+            FROM users
+            WHERE registration_status = \'pending\'
+            ORDER BY created_at, user_id'
         );
         $stmt->execute();
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -21,7 +35,8 @@ class UserRepository {
     public function getById(int $id): array|false {
         $stmt = $this->connection->prepare(
             'SELECT user_id, full_name, student_number, email, phone_number,
-                default_contact_pref, created_at
+                default_contact_pref, registration_status, reviewed_by, reviewed_at,
+                created_at
             FROM users
             WHERE user_id = :id'
         );
@@ -47,11 +62,17 @@ class UserRepository {
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
-    public function emailExists(string $email): bool {
-        $stmt = $this->connection->prepare(
-            'SELECT 1 FROM users WHERE LOWER(email) = LOWER(:email)'
-        );
-        $stmt->execute(['email' => $email]);
+    public function emailExists(string $email, ?int $exceptUserId = null): bool {
+        $sql = 'SELECT 1 FROM users WHERE LOWER(email) = LOWER(:email)';
+        $params = ['email' => $email];
+
+        if ($exceptUserId !== null) {
+            $sql .= ' AND user_id <> :exceptUserId';
+            $params['exceptUserId'] = $exceptUserId;
+        }
+
+        $stmt = $this->connection->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchColumn() !== false;
     }
 
@@ -67,12 +88,13 @@ class UserRepository {
         $stmt = $this->connection->prepare(
             'INSERT INTO users (
                 full_name, student_number, email, phone_number,
-                default_contact_pref, password
+                default_contact_pref, password, registration_status
             ) VALUES (
                 :fullName, :studentNumber, :email, :phoneNumber,
-                :defaultContactPref, :password
+                :defaultContactPref, :password, \'pending\'
             ) RETURNING user_id, full_name, student_number, email,
-                phone_number, default_contact_pref, created_at'
+                phone_number, default_contact_pref, registration_status,
+                reviewed_by, reviewed_at, created_at'
         );
 
         $stmt->execute([
@@ -105,6 +127,48 @@ class UserRepository {
         $stmt = $this->connection->prepare($sql);
 
         return $stmt->execute([...$data, 'userId' => $userId]);
+    }
+
+    public function resubmit(int $userId, User $user): bool {
+        $stmt = $this->connection->prepare(
+            'UPDATE users
+            SET full_name = :fullName,
+                student_number = :studentNumber,
+                email = :email,
+                phone_number = :phoneNumber,
+                default_contact_pref = :defaultContactPref,
+                password = :password,
+                registration_status = \'pending\',
+                reviewed_by = NULL,
+                reviewed_at = NULL
+            WHERE user_id = :userId AND registration_status = \'rejected\''
+        );
+
+        return $stmt->execute([
+            'fullName' => $user->getFullName(),
+            'studentNumber' => $user->getStudentNumber(),
+            'email' => $user->getEmail(),
+            'phoneNumber' => $user->getPhoneNumber(),
+            'defaultContactPref' => $user->getDefaultContactPreference(),
+            'password' => $user->getPassword(),
+            'userId' => $userId
+        ]);
+    }
+
+    public function updateRegistrationStatus(int $userId, string $status, int $reviewedBy): bool {
+        $stmt = $this->connection->prepare(
+            'UPDATE users
+            SET registration_status = :status,
+                reviewed_by = :reviewedBy,
+                reviewed_at = CURRENT_TIMESTAMP
+            WHERE user_id = :userId AND registration_status = \'pending\''
+        );
+
+        return $stmt->execute([
+            'status' => $status,
+            'reviewedBy' => $reviewedBy,
+            'userId' => $userId
+        ]);
     }
 
     public function setStudentIdImage(int $userId, string $storageKey, string $mimeType): bool {

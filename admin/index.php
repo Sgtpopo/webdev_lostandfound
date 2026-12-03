@@ -28,6 +28,7 @@ require_once __DIR__ . '/../src/services/adminService.php';
 require_once __DIR__ . '/../src/services/settingService.php';
 require_once __DIR__ . '/../src/services/userService.php';
 require_once __DIR__ . '/../src/services/notificationService.php';
+require_once __DIR__ . '/../src/services/accountReviewService.php';
 
 require_once __DIR__ . '/../src/repositories/itemRepository.php';
 require_once __DIR__ . '/../src/repositories/categoryRepository.php';

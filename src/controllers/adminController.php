@@ -12,6 +12,7 @@ class AdminController {
     private AdminService $adminService;
     private SettingService $settingService;
     private UserService $userService;
+    private AccountReviewService $accountReviewService;
     private PDO $connection;
 
     public function __construct(PDO $connection) {
@@ -27,6 +28,7 @@ class AdminController {
         $this->adminService = new AdminService($connection);
         $this->settingService = new SettingService($connection);
         $this->userService = new UserService($connection);
+        $this->accountReviewService = new AccountReviewService($connection);
     }
 
     public function handleRequest(string $method, string $path): void {
@@ -43,6 +45,18 @@ class AdminController {
 
             if ($authError) {
                 echo json_encode($authError);
+                return;
+            }
+
+            $currentAdmin = SessionUtils::currentAdmin();
+
+            if (
+                $currentAdmin
+                && $currentAdmin['role'] === 'ac_reviewer'
+                && !$this->isAccountReviewerRoute($method, $path)
+            ) {
+                http_response_code(403);
+                echo json_encode(['message' => 'You do not have permission to perform this action.']);
                 return;
             }
         }
@@ -140,6 +154,28 @@ class AdminController {
                 is_array($settings) ? $settings : [],
                 SessionUtils::currentAdminId()
             ));
+            return;
+        }
+
+
+        // Student registration review endpoints-------------------------------------
+        if ($method === 'GET' && $path === '/api/admin/registration-requests') {
+            echo json_encode($this->accountReviewService->getPendingRegistrations());
+            return;
+        }
+
+        if ($method === 'PATCH' && preg_match('#^/api/admin/registration-requests/(approve|reject)/([0-9]+)$#', $path, $registrationRoute)) {
+            $result = $registrationRoute[1] === 'approve'
+                ? $this->accountReviewService->approve(
+                    (int) $registrationRoute[2],
+                    (int) SessionUtils::currentAdminId()
+                )
+                : $this->accountReviewService->reject(
+                    (int) $registrationRoute[2],
+                    (int) SessionUtils::currentAdminId()
+                );
+
+            echo json_encode($result);
             return;
         }
 
@@ -326,6 +362,31 @@ class AdminController {
 
         http_response_code(404);
         echo json_encode(['error' => 'Admin endpoint not found']);
+    }
+
+    private function isAccountReviewerRoute(string $method, string $path): bool {
+        $allowedRoutes = [
+            'GET /api/admin/auth/me',
+            'POST /api/admin/auth/logout',
+            'PATCH /api/admin/auth/profile',
+            'GET /api/admin/users',
+            'GET /api/admin/registration-requests'
+        ];
+
+        if (in_array("$method $path", $allowedRoutes, true)) {
+            return true;
+        }
+
+        if ($method === 'GET' && str_starts_with($path, '/api/admin/student-ids/images/')) {
+            return true;
+        }
+
+        if ($method === 'GET' && preg_match('#^/api/admin/users/[0-9]+$#', $path)) {
+            return true;
+        }
+
+        return $method === 'PATCH'
+            && preg_match('#^/api/admin/registration-requests/(approve|reject)/[0-9]+$#', $path);
     }
 
     private function sendImage(string $entityType, int $imageId): void {

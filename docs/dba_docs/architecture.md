@@ -33,7 +33,7 @@ The public and admin APIs are separate entry points. Each opens a PDO connection
 | `public/` | Student-facing page and public API entry point |
 | `admin/` | Administrative page and admin API entry point |
 | `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
-| `src/services/` | Account, item, report, claim, evidence, image, settings, notification, and matching logic |
+| `src/services/` | Account, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
 | `src/repositories/` | PDO queries for every table and lookup |
 | `src/entities/` | User, Admin, Item, LostReport, Claim, and ClaimEvidence value objects |
 | `src/db/` | Reads `.env` and creates the public and admin PDO connections |
@@ -50,10 +50,10 @@ The public and admin APIs are separate entry points. Each opens a PDO connection
 
 Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 
-- Students register with a student number, name, contact details, password, and exactly one student ID image. Login accepts an email address or student number. Passwords use `password_hash()` and `password_verify()`.
-- Administrators log in with their name and password. Admin accounts have the role `admin` or `super_admin`.
+- Students register with a student number, name, contact details, password, and exactly one student ID image. The account starts as `pending` and creates no session. Login accepts an email address or student number only after approval; `pending` and `rejected` accounts get HTTP 403. Passwords use `password_hash()` and `password_verify()`.
+- Administrators log in with their name and password. Admin accounts have the role `admin`, `ac_reviewer`, or `super_admin`. The `ac_reviewer` role is limited to registration review, student account viewing, and student ID images.
 - Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
-- `SessionUtils::requireUser()` protects student routes. `SessionUtils::requireAdmin()` protects the admin controller by default. `super_admin` is required for administrator management and settings.
+- `SessionUtils::requireUser()` protects student routes. `SessionUtils::requireAdmin()` protects the admin controller by default. The controller then limits `ac_reviewer` to the registration review, student list/detail, student ID image, and self-profile routes. `super_admin` is required for administrator management and settings.
 - Public and admin APIs can run on different ports but share the same PHP session storage for the same host. The namespaced keys prevent a student login from being treated as an admin login, or the reverse.
 
 The admin self-profile route cannot change the account role. The last `super_admin` cannot be demoted, and an administrator cannot remove their own Super Admin role.
@@ -81,6 +81,8 @@ The schema has sixteen tables:
 
 Found items reference one category and one location. `items.logged_by` records the administrator who logged the item; `items.submitted_by` records the student or person who handed it in. Lost reports and claims require a `user_id`, so they can only be created by an authenticated student. Claims reference the item being claimed and store the reviewing administrator and review timestamp. Claim evidence answers use application-defined question IDs 1 through 6, with a unique answer per claim and question.
 
+Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. `AccountReviewService` owns this workflow.
+
 Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status.
 
 ## Image handling
@@ -93,7 +95,7 @@ Potential matches are unique per report and item. `potential_matches.semantic_sc
 | `lost-reports` | `lost_report_images` | `storage/lost-reports/` | Owner student, admin |
 | `claims` | `claim_images` | `storage/claims/` | Owner student, admin |
 | `claim-evidence` | `claim_evidence_images` | `storage/claim-evidence/` | Owner student, admin |
-| `student-id` | `student_id_images` | `storage/student-id/` | Admin only |
+| `student-id` | `student_id_images` | `storage/student-id/` | Account Reviewer, admin |
 
 Uploads must be JPEG, PNG, or WebP, at most 5 MB each, and at most five images per record. Registration and student ID replacement require exactly one image. Database rows store the relative storage key and MIME type; API responses expose image URLs instead of filesystem paths. Database transactions are paired with file cleanup when a save fails.
 
@@ -128,7 +130,9 @@ The semantic matcher is intentionally not implemented in this round. `src/integr
 
 ## Notifications and integration settings
 
-In-app notifications are written for account creation, lost-report creation and cancellation, claim submission, claim approval or rejection, and new potential matches. Email and SMS notifications continue to use the student's `default_contact_pref` (`email` or `sms`) and the matching contact detail.
+In-app notifications are written for registration approval or rejection, lost-report creation and cancellation, claim submission, claim approval or rejection, and new potential matches. Registration decisions also attempt an external notice: `email` uses EmailJS and the student's email address, while `sms` uses TextBee and the student's phone number. Other notifications continue to use the same `default_contact_pref` rule. A failed provider call is logged and does not undo the review decision.
+
+`AccountReviewService` coordinates registration decisions. Approval and rejection only work while the account is `pending`; the repository guards the update so a second reviewer cannot overwrite an earlier decision.
 
 TextBee and EmailJS clients read settings from the database first and fall back to `.env`. The supported setting keys are:
 
@@ -144,6 +148,7 @@ API key values are masked in settings responses. The database setting takes prec
 ## Security boundaries and known limits
 
 - Administrative routes require an admin session and role checks. Network restriction of the admin server is still recommended.
+- `ac_reviewer` accounts are restricted in the controller to registration review, student account viewing, student ID images, and self-profile routes. Treat them as trusted reviewers with access to sensitive student ID evidence.
 - Student ownership checks protect lost reports, claims, and their private images.
 - The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
 - The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.

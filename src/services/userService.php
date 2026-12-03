@@ -18,13 +18,21 @@ class UserService {
         if ($validationError) return $validationError;
 
         $data = RequestUtils::normalizeContactFields($data);
+        $studentNumber = trim($data['student_number']);
+        $existingUser = $this->userRepository->getByStudentNumber($studentNumber);
 
-        if ($this->userRepository->studentNumberExists(trim($data['student_number']))) {
+        if ($existingUser && $existingUser['registration_status'] !== 'rejected') {
             http_response_code(409);
-            return ['message' => 'That student number is already registered.'];
+            return [
+                'message' => $existingUser['registration_status'] === 'pending'
+                    ? 'That student number is already awaiting registration review.'
+                    : 'That student number is already registered.'
+            ];
         }
 
-        if (!empty($data['email']) && $this->userRepository->emailExists($data['email'])) {
+        $existingUserId = $existingUser ? (int) $existingUser['user_id'] : null;
+
+        if (!empty($data['email']) && $this->userRepository->emailExists($data['email'], $existingUserId)) {
             http_response_code(409);
             return ['message' => 'That email address is already registered.'];
         }
@@ -48,7 +56,7 @@ class UserService {
 
         $user = new User(
             full_name: trim($data['full_name']),
-            student_number: trim($data['student_number']),
+            student_number: $studentNumber,
             email: $data['email'] ?? null,
             phone_number: $data['phone_number'] ?? null,
             default_contact_pref: $data['default_contact_pref'] ?? 'email',
@@ -56,19 +64,35 @@ class UserService {
         );
 
         $savedStorageKeys = [];
+        $existingImage = $existingUserId !== null
+            ? $this->userRepository->getStudentIdImage($existingUserId)
+            : false;
 
         try {
             $this->connection->beginTransaction();
-            $createdUser = $this->userRepository->create($user);
 
-            if (!$createdUser) {
-                $this->connection->rollBack();
-                return RequestUtils::handleCreateFailure(false);
+            if ($existingUserId !== null) {
+                if (!$this->userRepository->resubmit($existingUserId, $user)) {
+                    $this->connection->rollBack();
+                    http_response_code(409);
+                    return ['message' => 'This registration can no longer be resubmitted.'];
+                }
+
+                $userId = $existingUserId;
+            } else {
+                $createdUser = $this->userRepository->create($user);
+
+                if (!$createdUser) {
+                    $this->connection->rollBack();
+                    return RequestUtils::handleCreateFailure(false);
+                }
+
+                $userId = (int) $createdUser['user_id'];
             }
 
             $savedStorageKeys = $this->imageService->saveUploads(
                 'student-id',
-                (int) $createdUser['user_id'],
+                $userId,
                 $validatedUploads
             );
 
@@ -81,19 +105,19 @@ class UserService {
             $this->imageService->deleteStoredFiles($savedStorageKeys);
             error_log($error->getMessage());
             http_response_code(500);
-            return ['message' => 'Failed to create the account.'];
+            return ['message' => 'Failed to submit the registration.'];
         }
 
-        SessionUtils::loginUser($createdUser);
-        $this->notificationService->notify(
-            (int) $createdUser['user_id'],
-            'Welcome to PUP-SPOT. Your account has been created.'
-        );
+        if ($existingImage && $existingImage['storage_key'] !== ($savedStorageKeys[0] ?? null)) {
+            $this->imageService->deleteStoredFiles([$existingImage['storage_key']]);
+        }
+
+        $submittedUser = $this->userRepository->getById($userId);
 
         http_response_code(201);
         return [
-            'message' => 'Account created successfully.',
-            'user' => $createdUser
+            'message' => 'Registration submitted for review. You will be notified after an administrator reviews your account.',
+            'user' => $submittedUser
         ];
     }
 
@@ -107,12 +131,30 @@ class UserService {
         }
 
         $identifier = trim($identifier);
-        $user = $this->userRepository->getByEmail($identifier)
-            ?? $this->userRepository->getByStudentNumber($identifier);
+        $user = $this->userRepository->getByEmail($identifier);
+
+        if (!$user) {
+            $user = $this->userRepository->getByStudentNumber($identifier);
+        }
 
         if (!$user || !password_verify($password, $user['password'])) {
             http_response_code(401);
             return ['message' => 'Invalid credentials.'];
+        }
+
+        if ($user['registration_status'] === 'pending') {
+            http_response_code(403);
+            return ['message' => 'Your registration is still pending review.'];
+        }
+
+        if ($user['registration_status'] === 'rejected') {
+            http_response_code(403);
+            return ['message' => 'Your registration was rejected. You may register again.'];
+        }
+
+        if ($user['registration_status'] !== 'approved') {
+            http_response_code(403);
+            return ['message' => 'This account is not active.'];
         }
 
         unset($user['password']);

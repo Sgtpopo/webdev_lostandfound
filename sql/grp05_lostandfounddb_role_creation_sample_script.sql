@@ -68,7 +68,8 @@ GRANT INSERT ON TABLE
 TO lostandfound_public;
 
 -- Public updates.
-GRANT UPDATE (full_name, student_number, email, phone_number, default_contact_pref, password)
+GRANT UPDATE (full_name, student_number, email, phone_number, default_contact_pref, password,
+    registration_status, reviewed_by, reviewed_at)
 ON TABLE users
 TO lostandfound_public;
 

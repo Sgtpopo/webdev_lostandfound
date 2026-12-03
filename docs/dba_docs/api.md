@@ -13,8 +13,8 @@ Most endpoints that create or update records accept JSON. Multipart form data is
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/public/auth/register` | Guest | Create a student account and upload one student ID image |
-| POST | `/api/public/auth/login` | Guest | Log in with `identifier` (email or student number) and `password` |
+| POST | `/api/public/auth/register` | Guest | Submit a student registration with one student ID image; the account waits for review |
+| POST | `/api/public/auth/login` | Guest | Log in an approved student with `identifier` (email or student number) and `password` |
 | POST | `/api/public/auth/logout` | Student session | Clear the student session |
 | GET | `/api/public/auth/me` | Student | Return the current student profile |
 | PATCH | `/api/public/auth/profile` | Student | Update name, student number, contact details, contact preference, or password |
@@ -60,7 +60,9 @@ Most endpoints that create or update records accept JSON. Multipart form data is
 | `confirm_password` | No | Must match `password` when supplied |
 | `student_id` or `student_id_image` | Yes | Exactly one JPEG, PNG, or WebP file |
 
-At least one contact channel is required. Duplicate student numbers and duplicate email addresses return HTTP 409.
+At least one contact channel is required. The registration creates a `pending` account and returns HTTP 201 without a student session. Duplicate student numbers that are `pending` or `approved` and duplicate email addresses return HTTP 409.
+
+If the same student number belongs to a `rejected` registration, the request replaces that row instead of creating a new one. The row returns to `pending`, the password and contact details are updated, the previous student ID file is replaced, and `reviewed_by` and `reviewed_at` are cleared.
 
 `POST /api/public/auth/login` accepts JSON:
 
@@ -71,7 +73,13 @@ At least one contact channel is required. Duplicate student numbers and duplicat
 }
 ~~~
 
-`identifier` can be an email address or student number. The response omits the password hash.
+`identifier` can be an email address or student number. The response omits the password hash. Only `approved` accounts can log in:
+
+- `pending` returns HTTP 403 with a message that the registration is still under review.
+- `rejected` returns HTTP 403 and tells the student they may register again.
+- Any other non-approved status is refused.
+
+Successful login regenerates the session ID and stores the student session.
 
 ### Lost reports
 
@@ -106,23 +114,26 @@ Example evidence array:
 
 ## Admin API
 
-Every admin route requires an administrator session except `POST /api/admin/auth/login` and `POST /api/admin/auth/logout`. Administrator management and settings require the `super_admin` role.
+Every admin route requires an administrator session except `POST /api/admin/auth/login` and `POST /api/admin/auth/logout`. Administrator management and settings require the `super_admin` role. The `ac_reviewer` role is limited to registration review, student account viewing, student ID images, and its own profile; other admin routes return HTTP 403.
 
 | Method | Path | Role | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/admin/auth/login` | Guest | Log in with `name` and `password` |
 | POST | `/api/admin/auth/logout` | Any | Clear the admin session |
-| GET | `/api/admin/auth/me` | Admin | Return the current administrator |
-| PATCH | `/api/admin/auth/profile` | Admin | Update own name or password; role changes are blocked |
-| GET | `/api/admin/dashboard` | Admin | Pending claims, active reports, unclaimed items, and totals |
-| GET | `/api/admin/admins` | Admin | List administrators |
-| POST | `/api/admin/admins/add` | Super Admin | Create an administrator |
+| GET | `/api/admin/auth/me` | Any admin | Return the current administrator |
+| PATCH | `/api/admin/auth/profile` | Any admin | Update own name or password; role changes are blocked |
+| GET | `/api/admin/dashboard` | Admin, Super Admin | Pending claims, active reports, unclaimed items, pending registrations, and totals |
+| GET | `/api/admin/admins` | Admin, Super Admin | List administrators |
+| POST | `/api/admin/admins/add` | Super Admin | Create an administrator with role `admin`, `ac_reviewer`, or `super_admin` |
 | PATCH | `/api/admin/admins/update/{id}` | Super Admin | Update name, password, or role |
 | GET | `/api/admin/settings` | Super Admin | List integration settings with masked secrets |
 | PATCH | `/api/admin/settings` | Super Admin | Update integration settings |
-| GET | `/api/admin/users` | Admin | List student accounts |
-| GET | `/api/admin/users/{id}` | Admin | Retrieve a student and student ID image metadata |
-| GET | `/api/admin/student-ids/images/{imageId}` | Admin | Stream a student ID image |
+| GET | `/api/admin/registration-requests` | Reviewer, Admin, Super Admin | List student registrations with `pending` status |
+| PATCH | `/api/admin/registration-requests/approve/{userId}` | Reviewer, Admin, Super Admin | Approve a pending registration |
+| PATCH | `/api/admin/registration-requests/reject/{userId}` | Reviewer, Admin, Super Admin | Reject a pending registration |
+| GET | `/api/admin/users` | Reviewer, Admin, Super Admin | List student accounts |
+| GET | `/api/admin/users/{id}` | Reviewer, Admin, Super Admin | Retrieve a student, registration status, review metadata, and student ID image |
+| GET | `/api/admin/student-ids/images/{imageId}` | Reviewer, Admin, Super Admin | Stream a student ID image |
 | GET | `/api/admin/items` | Admin | List all found items |
 | GET | `/api/admin/items/{id}` | Admin | Retrieve one item |
 | POST | `/api/admin/items/add` | Admin | Create a found item with optional images |
@@ -162,6 +173,40 @@ Every admin route requires an administrator session except `POST /api/admin/auth
 
 Administrator names are unique at the application level. The last Super Admin cannot be demoted. An administrator cannot remove their own Super Admin role through the self-profile route.
 
+The bootstrap accounts are `Super Administrator` (`ChangeMe123!`, role `super_admin`) and `Account Reviewer` (`ReviewMe123!`, role `ac_reviewer`). Change both passwords after the first login.
+
+### Registration review
+
+`GET /api/admin/registration-requests` returns every `pending` student registration, ordered by creation time:
+
+~~~json
+[
+  {
+    "user_id": 9,
+    "full_name": "Review One",
+    "student_number": "REV-2026-001",
+    "email": "review.one@example.com",
+    "phone_number": "09170000101",
+    "default_contact_pref": "email",
+    "registration_status": "pending",
+    "reviewed_by": null,
+    "reviewed_at": null,
+    "created_at": "2026-12-03 17:53:33.358837"
+  }
+]
+~~~
+
+`GET /api/admin/users/{id}` adds `student_id_image` with `student_id_image_id`, `mime_type`, `created_at`, and the admin image URL.
+
+`PATCH /api/admin/registration-requests/approve/{userId}` and `PATCH /api/admin/registration-requests/reject/{userId}` take no body. They only act on a `pending` registration; an already-reviewed account returns HTTP 409. The response contains the updated student and sets `registration_status`, `reviewed_by`, and `reviewed_at`.
+
+Approval and rejection write an in-app notification and attempt an external notice through `default_contact_pref`:
+
+- `email` uses EmailJS and `users.email`.
+- `sms` uses TextBee and `users.phone_number`.
+
+A rejected student can submit `/api/public/auth/register` again with the same student number. The existing row is reused and reset to `pending`.
+
 ### Settings
 
 `GET /api/admin/settings` returns entries with `key`, masked `value`, `is_set`, `source` (`database`, `environment`, or `unset`), `updated_by`, and `updated_at`. Supported keys:
@@ -185,11 +230,12 @@ Changing item or report fields that participate in matching refreshes stored mat
 
 - Route matching runs on the URL path without its query string. The item-search route parses query parameters as filters.
 - Services validate required fields, category and location references, dates and times, statuses, contact preferences, and ownership.
-- Missing records return JSON with HTTP 404. Validation errors use HTTP 400, missing sessions use 401, role failures use 403, and duplicate student numbers, emails, admin names, or pending claims use 409.
+- Missing records return JSON with HTTP 404. Validation errors use HTTP 400, missing sessions use 401, role failures use 403, and duplicate student numbers, emails, admin names, pending claims, or already-reviewed registrations use 409.
+- Student login returns HTTP 403 for `pending` and `rejected` accounts. `ac_reviewer` requests to non-review admin routes return HTTP 403.
 - Successful creates use HTTP 201 where the service sets it. Other successful writes generally return a message and the updated record or count.
 - Image uploads accept JPEG, PNG, and WebP, at most 5 MB per file. A record supports up to five images. Student registration and replacement require exactly one student ID image.
 - Image responses set the stored MIME type, content length, `X-Content-Type-Options: nosniff`, and cache headers. Student ID, lost-report, claim, and evidence images are private; item images are public.
-- In-app notifications are created for account creation, report creation and cancellation, claim submission and review, and new potential matches. Email and SMS use the student's contact preference and require provider configuration.
+- In-app notifications are created for registration approval or rejection, report creation and cancellation, claim submission and review, and new potential matches. Registration approval and rejection also attempt email or SMS using the student's contact preference. Provider delivery requires TextBee or EmailJS configuration.
 - Semantic matching is a placeholder. `SEMANTIC_SERVICE_URL` enables the PHP client, but the Python service currently returns HTTP 501 for scoring. The rule-based score remains the fallback.
 
 ## Source files

@@ -34,18 +34,21 @@ cd grp05_lostandfound
 Create the database `grp05_lostandfounddb`, then run the SQL files in this order:
 
 1. `sql/grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, locations, and the first Super Administrator.
+2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, locations, the first Super Administrator, and the bootstrap Account Reviewer.
 3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles. Replace both placeholder passwords before running it as a PostgreSQL administrator.
 4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The schema is a fresh development initializer, not a migration from the older eight-table schema. See [schema.md](../schema.md) for a field-level summary. Use a disposable database for demonstrations and testing.
 
-The required-data script bootstraps this administrator:
+The required-data script bootstraps these administrator accounts:
 
-- Name: `Super Administrator`
-- Password: `ChangeMe123!`
+- `Super Administrator` with password `ChangeMe123!`, inserted only when the `admins` table is empty.
+- `Account Reviewer` with password `ReviewMe123!` and role `ac_reviewer`, inserted only when that name does not exist.
+- `Admin User` with password `AdminPass123!` and role `admin`, inserted only when that name does not exist.
 
-Log in and change the password after setup. The demo script loads students with password `Demo123!`. Demo match scores are illustrative and are not produced by the semantic matcher.
+Log in and change all passwords after setup. The Account Reviewer can review student registrations, view student accounts, and view student ID images, but cannot review claims, manage items, change settings, or manage administrators. The Admin User can manage items, review claims and lost reports, and review student registrations.
+
+Student registration now creates a `pending` account. A registration cannot log in until an `ac_reviewer`, `admin`, or `super_admin` approves it. The demo script marks its eight `DEMO-` students `approved` and gives them password `Demo123!`. Demo match scores are illustrative and are not produced by the semantic matcher.
 
 ## Configure .env
 
@@ -155,8 +158,10 @@ Administrative authentication is implemented, but the admin server should still 
 | Categories or locations do not appear | Run the necessary-data script after the schema |
 | Cannot log in as administrator | Use the bootstrap credentials, then change the password after login |
 | Student registration fails | Provide a unique student number, one valid ID image, and a contact method matching the preference |
+| Student login returns 403 after registering | The account is `pending` or `rejected`; approve it through registration review first |
+| Registration resubmission returns 409 | The student number is already `pending` or `approved`, or the account was reviewed again before resubmitting |
 | Public route returns 401 | The route requires a student session; log in first |
-| Admin route returns 401 or 403 | Log in as an administrator; some routes require `super_admin` |
+| Admin route returns 401 or 403 | Log in as an administrator; some routes require `super_admin`, and `ac_reviewer` is limited to registration review |
 | Images fail to upload | Check PHP upload limits, the JPEG/PNG/WebP rule, the 5 MB limit, and write permission on `storage/` |
 | Image URL returns 404 | Check both the image row and the corresponding file under `storage/` |
 | Lost-report or claim image returns 404 | Confirm the signed-in student owns the report or claim |

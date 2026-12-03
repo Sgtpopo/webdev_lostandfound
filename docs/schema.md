@@ -14,7 +14,7 @@ This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authori
 Run scripts in order:
 
 1. `sql/grp05_lostandfounddb_script.sql` creates tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts required categories, locations, and the bootstrap Super Administrator.
+2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts required categories, locations, the bootstrap Super Administrator, and the bootstrap Account Reviewer.
 3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates app roles and grants (run as a PostgreSQL admin; replace placeholder passwords).
 4. `sql/grp05_lostandfounddb_demo_data_script.sql` optional demo data.
 
@@ -36,6 +36,9 @@ Run scripts in order:
 - `phone_number` VARCHAR(50) NULL
 - `default_contact_pref` VARCHAR(10) NOT NULL DEFAULT `'email'` CHECK (`email` or `sms`)
 - `password` VARCHAR(255) NOT NULL (hash)
+- `registration_status` VARCHAR(20) NOT NULL DEFAULT `'pending'` CHECK (`pending`, `approved`, `rejected`)
+- `reviewed_by` INT NULL REFERENCES `admins(admin_id)` ON DELETE SET NULL
+- `reviewed_at` TIMESTAMP NULL
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - CHECK: `email` IS NOT NULL OR `phone_number` IS NOT NULL
 
@@ -43,7 +46,7 @@ Run scripts in order:
 - `admin_id` SERIAL PRIMARY KEY
 - `name` VARCHAR(150) NOT NULL
 - `password` VARCHAR(255) NOT NULL (hash)
-- `role` VARCHAR(50) NOT NULL DEFAULT `'admin'` CHECK (`admin` or `super_admin`)
+- `role` VARCHAR(50) NOT NULL DEFAULT `'admin'` CHECK (`admin`, `ac_reviewer`, or `super_admin`)
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 
 ### student_id_images
@@ -148,6 +151,7 @@ Run scripts in order:
 
 ## Indexes (from script)
 
+- `idx_users_registration_status` (users.registration_status)
 - `idx_items_category` (items.category_id)
 - `idx_items_location` (items.location_id)
 - `idx_items_status` (items.status)
@@ -168,5 +172,5 @@ Run scripts in order:
 ## Verification (quick)
 
 - Schema contains 16 `CREATE TABLE` statements: `grep -n "^CREATE TABLE" sql/grp05_lostandfounddb_script.sql`
-- Required data inserts categories, locations, and a bootstrap Super Admin (`ChangeMe123!`) unless admins already exist.
-- Demo script is safe to re-run in a demo DB because it removes only its own demo records first.
+- Required data inserts categories, locations, a bootstrap Super Admin (`ChangeMe123!`, inserted only when `admins` is empty), and an Account Reviewer (`ReviewMe123!`).
+- Demo script is safe to re-run in a demo DB because it removes only its own demo records first. It marks all `DEMO-` students as `approved` with review metadata.

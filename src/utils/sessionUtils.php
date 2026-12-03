@@ -23,7 +23,8 @@ class SessionUtils {
             'student_number' => $user['student_number'],
             'email' => $user['email'] ?? null,
             'phone_number' => $user['phone_number'] ?? null,
-            'default_contact_pref' => $user['default_contact_pref'] ?? 'email'
+            'default_contact_pref' => $user['default_contact_pref'] ?? 'email',
+            'registration_status' => $user['registration_status'] ?? 'approved'
         ];
     }
 

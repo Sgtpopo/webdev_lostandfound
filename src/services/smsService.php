@@ -88,4 +88,24 @@ class SMSService {
             "PUP-SPOT";
         return $this->textBeeClient->sendSMS($message, $claim['phone_number']);
     }
+
+    public function sendSMSAccountApproval(array $user): array {
+        $name = $user['full_name'];
+        $message = "*PUP-SPOT Automated Notification*\n" .
+            "Hi $name,\n\n" .
+            "Your PUP-SPOT student account has been approved. You can now log in using your email address or student number and the password you registered with.\n\n" .
+            "Thank You,\n" .
+            "PUP-SPOT";
+        return $this->textBeeClient->sendSMS($message, $user['phone_number']);
+    }
+
+    public function sendSMSAccountRejection(array $user): array {
+        $name = $user['full_name'];
+        $message = "*PUP-SPOT Automated Notification*\n" .
+            "Hi $name,\n\n" .
+            "Your PUP-SPOT student registration was not approved. You may register again with the same student number if you need to submit updated details.\n\n" .
+            "Thank You,\n" .
+            "PUP-SPOT";
+        return $this->textBeeClient->sendSMS($message, $user['phone_number']);
+    }
 }

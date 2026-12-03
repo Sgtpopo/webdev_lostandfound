@@ -41,14 +41,15 @@ The role-creation script must be run by a PostgreSQL administrator. Replace both
 
 The schema is a fresh development rewrite. It is not a migration from the older eight-table schema.
 
-### Bootstrap administrator
+### Bootstrap administrators
 
-The required-data script inserts this account only when the `admins` table is empty:
+The required-data script inserts these accounts:
 
-- Name: `Super Administrator`
-- Password: `ChangeMe123!`
+- `Super Administrator` with password `ChangeMe123!` (role `super_admin`), inserted only when the `admins` table is empty.
+- `Account Reviewer` with password `ReviewMe123!` (role `ac_reviewer`), inserted only when that name does not exist.
+- `Admin User` with password `AdminPass123!` (role `admin`), inserted only when that name does not exist.
 
-Change the password after the first login.
+Change all passwords after the first login. The Account Reviewer can review student registrations, view student accounts and ID images, but cannot review claims, manage items, change settings, or manage administrators. The Admin User can manage items, review claims and lost reports, and review student registrations.
 
 ### Optional demo data
 
@@ -158,9 +159,11 @@ Keep both terminals running. The two ports share PHP session storage for the sam
 
 ## 6. Authentication and access model
 
-- Students register with a name, student number, contact details, password, and exactly one student ID image. Login accepts an email address or student number.
+- Students register with a name, student number, contact details, password, and exactly one student ID image. The account is created as `pending` and cannot log in until an administrator or account reviewer approves it. Login accepts an email address or student number.
+- Approval and rejection notices are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number.
 - Students can create and view only their own lost reports and claims. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
-- Administrators log in with their name and password. Roles are `admin` and `super_admin`.
+- Administrators log in with their name and password. Roles are `admin`, `ac_reviewer`, and `super_admin`.
+- The `ac_reviewer` role can review student registrations, view student accounts and ID images, and manage its own profile. It cannot review claims, manage items, change settings, or manage administrators.
 - Administrator management and integration settings require `super_admin`.
 - The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
@@ -168,8 +171,8 @@ The admin interface is still intended to be reachable only through the campus pr
 
 ## 7. Deployment model
 
-- **Server A, Public API:** student browsing, registration, lost reports, claims, images, and notifications. Uses the restricted public database role.
-- **Server B, Admin API:** item and report management, claim review, accounts, settings, and diagnostics. Uses the broader admin role and should be network-restricted.
+- **Server A, Public API:** student browsing, registration (pending review), lost reports, claims, images, and notifications. Uses the restricted public database role.
+- **Server B, Admin API:** item and report management, claim review, student registration review, accounts, settings, and diagnostics. Uses the broader admin role and should be network-restricted.
 
 Both APIs remain in the same repository. Running two local ports simulates the two-server arrangement but does not create true network isolation.
 

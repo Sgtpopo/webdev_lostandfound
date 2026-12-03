@@ -107,4 +107,34 @@ class EmailService {
 
         return $this->emailJSClient->sendEmail($data);
     }
+
+    public function sendEmailAccountApproval(array $user): array {
+        $name = $user['full_name'];
+        $email = $user['email'];
+
+        $data = [
+            "template_params" => [
+                "body" => "Hi $name,\n\n" .
+                    "Your PUP-SPOT student account has been approved. You can now log in using your email address or student number and the password you registered with.\n\n",
+                "email" => $email
+            ]
+        ];
+
+        return $this->emailJSClient->sendEmail($data);
+    }
+
+    public function sendEmailAccountRejection(array $user): array {
+        $name = $user['full_name'];
+        $email = $user['email'];
+
+        $data = [
+            "template_params" => [
+                "body" => "Hi $name,\n\n" .
+                    "Your PUP-SPOT student registration was not approved. You may register again with the same student number if you need to submit updated details.\n\n",
+                "email" => $email
+            ]
+        ];
+
+        return $this->emailJSClient->sendEmail($data);
+    }
 }

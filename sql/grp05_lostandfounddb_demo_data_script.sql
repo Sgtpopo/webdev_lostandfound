@@ -42,6 +42,12 @@ VALUES
     ('Carla Mendoza', 'DEMO-2024-007', 'carla.demo@example.com', '09170000007', 'sms', '$2y$12$x.pt.aasx0rbEfQJjxKPTO3stBJJcZJYOaUUMTGHEJ2Tj4wMJFWXW'),
     ('Rafael Torres', 'DEMO-2024-008', 'rafael.demo@example.com', '09170000008', 'email', '$2y$12$x.pt.aasx0rbEfQJjxKPTO3stBJJcZJYOaUUMTGHEJ2Tj4wMJFWXW');
 
+UPDATE users
+SET registration_status = 'approved',
+    reviewed_by = (SELECT admin_id FROM admins ORDER BY admin_id LIMIT 1),
+    reviewed_at = CURRENT_TIMESTAMP - INTERVAL '1 day'
+WHERE student_number LIKE 'DEMO-%';
+
 -- ------------------------------------------------------------
 -- 2. FOUND ITEMS
 -- ------------------------------------------------------------

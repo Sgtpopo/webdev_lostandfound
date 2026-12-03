@@ -27,6 +27,10 @@ CREATE TABLE users (
     default_contact_pref VARCHAR(10) NOT NULL DEFAULT 'email'
         CHECK (default_contact_pref IN ('email', 'sms')),
     password VARCHAR(255) NOT NULL,
+    registration_status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (registration_status IN ('pending', 'approved', 'rejected')),
+    reviewed_by INT,
+    reviewed_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT chk_users_contact
@@ -39,9 +43,13 @@ CREATE TABLE admins (
     name VARCHAR(150) NOT NULL,
     password VARCHAR(255) NOT NULL,
     role VARCHAR(50) NOT NULL DEFAULT 'admin'
-        CHECK (role IN ('admin', 'super_admin')),
+        CHECK (role IN ('admin', 'ac_reviewer', 'super_admin')),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE users
+ADD CONSTRAINT fk_users_reviewed_by
+FOREIGN KEY (reviewed_by) REFERENCES admins(admin_id) ON DELETE SET NULL;
 
 -- 5. STUDENT ID IMAGES (one uploaded ID per student account)
 CREATE TABLE student_id_images (
@@ -183,6 +191,7 @@ CREATE TABLE notifications (
 CREATE INDEX idx_items_category ON items(category_id);
 CREATE INDEX idx_items_location ON items(location_id);
 CREATE INDEX idx_items_status ON items(status);
+CREATE INDEX idx_users_registration_status ON users(registration_status);
 CREATE INDEX idx_lost_reports_user ON lost_reports(user_id);
 CREATE INDEX idx_lost_reports_status ON lost_reports(status);
 CREATE INDEX idx_claims_user ON claims(user_id);

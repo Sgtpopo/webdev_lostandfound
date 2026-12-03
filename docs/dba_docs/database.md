@@ -10,8 +10,8 @@ This schema is a fresh development rewrite. There is no migration script for the
 | --- | --- |
 | `categories` | `category_id` primary key; unique item and report category name |
 | `locations` | `location_id` primary key; unique campus location name |
-| `users` | Student accounts; unique `student_number`; name, optional email and phone, contact preference, password hash, creation timestamp |
-| `admins` | Administrator accounts; `admin_id` primary key; name, password hash, role (`admin` or `super_admin`) |
+| `users` | Student accounts; unique `student_number`; name, optional email and phone, contact preference, password hash, registration status, reviewing admin and review timestamp, creation timestamp |
+| `admins` | Administrator accounts; `admin_id` primary key; name, password hash, role (`admin`, `ac_reviewer`, or `super_admin`) |
 | `student_id_images` | One student ID image per user; unique `user_id` FK; storage key and MIME type |
 | `items` | Found items; category and location FKs; title, description, date/time found, status, logging admin, submitted-by text |
 | `lost_reports` | Student lost reports; required `user_id`; category and location FKs; unique report code; lost-item details and status |
@@ -29,7 +29,9 @@ This schema is a fresh development rewrite. There is no migration script for the
 
 - `users.student_number` is unique and required. `users.email` is not unique in the schema, but `UserService` rejects duplicate email addresses. A user must have an email address or a phone number.
 - `users.default_contact_pref` is `email` or `sms` and defaults to `email`.
-- `admins.name` is not unique in the schema, but `AdminService` enforces unique names at the application level. Administrator roles are `admin` and `super_admin`.
+- `users.registration_status` is `pending`, `approved`, or `rejected` and defaults to `pending`. New registrations stay `pending` until an administrator or account reviewer decides. Login requires `approved`; `pending` and `rejected` accounts are refused. A rejected student can resubmit the same student number, which resets the row to `pending` and clears the previous reviewer.
+- `users.reviewed_by` and `users.reviewed_at` record the account review decision. `reviewed_by` references `admins(admin_id)` and is cleared when the row is resubmitted.
+- `admins.name` is not unique in the schema, but `AdminService` enforces unique names at the application level. Administrator roles are `admin`, `ac_reviewer`, and `super_admin`.
 - `items.status` is `unclaimed`, `claimed`, or `archived` and defaults to `unclaimed`.
 - `items.logged_by` references the administrator who recorded the item. `items.submitted_by` is free text for the person or student who handed it in.
 - `lost_reports.status` is `active`, `resolved`, or `cancelled` and defaults to `active`.
@@ -45,6 +47,7 @@ This schema is a fresh development rewrite. There is no migration script for the
 
 | Foreign key | Target | On target deletion |
 | --- | --- | --- |
+| `users.reviewed_by` | `admins.admin_id` | SET NULL |
 | `student_id_images.user_id` | `users.user_id` | CASCADE |
 | `items.category_id` | `categories.category_id` | SET NULL |
 | `items.location_id` | `locations.location_id` | SET NULL |
@@ -71,6 +74,7 @@ Deleting a category or location sets the related item and report references to `
 
 The schema adds lookup indexes on common filters and joins:
 
+- `users(registration_status)`
 - `items(category_id)`, `items(location_id)`, `items(status)`
 - `lost_reports(user_id)`, `lost_reports(status)`
 - `claims(user_id)`, `claims(status)`
@@ -83,7 +87,7 @@ Foreign keys and unique constraints provide the remaining relationship checks.
 
 | Application interface | Environment variables | Sample role | Access level |
 | --- | --- | --- | --- |
-| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, student ID image metadata, report status, notification status, and match score; deletes potential matches |
+| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, registration state on resubmission, student ID image metadata, report status, notification status, and match score; deletes potential matches |
 | Admin API | `DB_USER`, `DB_PASSWORD` | `lostandfound_app` | Full application table and sequence access for administrative workflows |
 
 The public role has no access to `admins` or `settings` writes. It can read `settings`, but the public application does not expose settings routes. The admin role is broader because it manages accounts, settings, items, reports, and claims. Use the sample role script as a starting point and replace both placeholder passwords before running it as a PostgreSQL administrator. The script grants `CONNECT` on the database it is run against, so it does not hardcode a database name.
@@ -95,18 +99,19 @@ Application sessions identify individual students and administrators. Database r
 Run these scripts in order:
 
 1. `grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
-2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, and the first Super Administrator.
+2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
 3. `grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
 4. `grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
-The required-data script bootstraps this administrator:
+The required-data script bootstraps these accounts:
 
-- Name: `Super Administrator`
-- Password: `ChangeMe123!`
+- `Super Administrator` with password `ChangeMe123!`. It is inserted only when the `admins` table is empty.
+- `Account Reviewer` with password `ReviewMe123!` and role `ac_reviewer`. It is inserted only when that name does not exist.
+- `Admin User` with password `AdminPass123!` and role `admin`. It is inserted only when that name does not exist.
 
-Change that password after the first login. The administrator is inserted only when the `admins` table is empty.
+Change all bootstrap passwords after the first login. The Account Reviewer can list and view student accounts, open pending registrations, view student ID images, and approve or reject registrations. It cannot review claims, manage items, change settings, or manage administrators. The Admin User can manage items, review claims and lost reports, and review student registrations.
 
-The demo script loads eight students with password `Demo123!`, found items, lost reports, claims, evidence, and potential matches. It removes only records with its own `DEMO-` or `[DEMO]` markers before reloading. Match scores in the demo script are illustrative and were not produced by the matching service. The demo script does not add image records.
+The demo script loads eight students with password `Demo123!`, found items, lost reports, claims, evidence, and potential matches. All demo students are marked `approved` and linked to the first administrator as reviewer. The script removes only records with its own `DEMO-` or `[DEMO]` markers before reloading. Match scores in the demo script are illustrative and were not produced by the matching service. The demo script does not add image records.
 
 The schema script creates tables only. It does not create the database itself. There is no migration framework documented in the repository; changes to the schema should be applied by recreating the development database and updating the application together.
 

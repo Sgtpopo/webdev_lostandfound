@@ -68,3 +68,29 @@ SELECT 'Super Administrator', '$2y$12$gy501sSTZLDJxTQrv.sNNu6FgpLvDA93BP98dBu4/n
 WHERE NOT EXISTS (
     SELECT 1 FROM admins
 );
+
+-- Bootstrap the account reviewer used for student registration review.
+--
+-- Default credentials:
+--   name:     Account Reviewer
+--   password: ReviewMe123!
+--
+-- Change this password after the first login.
+INSERT INTO admins (name, password, role)
+SELECT 'Account Reviewer', '$2y$12$KszfQWjbpOrFtkLd8o0KI.toMVl40BLp5KAjsGd6PL58cwl83erre', 'ac_reviewer'
+WHERE NOT EXISTS (
+    SELECT 1 FROM admins WHERE name = 'Account Reviewer'
+);
+
+-- Bootstrap a regular Administrator for claim/item management demos.
+--
+-- Default credentials:
+--   name:     Admin User
+--   password: AdminPass123!
+--
+-- Change this password after the first login.
+INSERT INTO admins (name, password, role)
+SELECT 'Admin User', '$2y$12$1q7PFGnAEHZou3G4jIHNeuwsBQ2s9trq9msefIddiyTg0ll653P2q', 'admin'
+WHERE NOT EXISTS (
+    SELECT 1 FROM admins WHERE name = 'Admin User'
+);

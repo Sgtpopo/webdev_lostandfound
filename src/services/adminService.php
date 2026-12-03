@@ -64,7 +64,8 @@ class AdminService {
                 (SELECT COUNT(*) FROM items WHERE status = 'unclaimed') AS unclaimed_items,
                 (SELECT COUNT(*) FROM claims) AS total_claims,
                 (SELECT COUNT(*) FROM lost_reports) AS total_lost_reports,
-                (SELECT COUNT(*) FROM users) AS total_users"
+                (SELECT COUNT(*) FROM users) AS total_users,
+                (SELECT COUNT(*) FROM users WHERE registration_status = 'pending') AS pending_registrations"
         );
         $stmt->execute();
 
@@ -86,9 +87,9 @@ class AdminService {
             return ['message' => 'The password must be at least 8 characters.'];
         }
 
-        if (!in_array($role, ['admin', 'super_admin'], true)) {
+        if (!in_array($role, ['admin', 'ac_reviewer', 'super_admin'], true)) {
             http_response_code(400);
-            return ['message' => 'Invalid role. Allowed values: admin, super_admin.'];
+            return ['message' => 'Invalid role. Allowed values: admin, ac_reviewer, super_admin.'];
         }
 
         if ($this->adminRepository->nameExists(trim($name))) {
@@ -148,9 +149,9 @@ class AdminService {
         }
 
         if (array_key_exists('role', $data)) {
-            if (!in_array($data['role'], ['admin', 'super_admin'], true)) {
+            if (!in_array($data['role'], ['admin', 'ac_reviewer', 'super_admin'], true)) {
                 http_response_code(400);
-                return ['message' => 'Invalid role. Allowed values: admin, super_admin.'];
+                return ['message' => 'Invalid role. Allowed values: admin, ac_reviewer, super_admin.'];
             }
 
             if (

@@ -20,31 +20,39 @@ class PotentialMatchRepository {
 
     public function getByReportCode(string $reportCode): array {
         $stmt = $this->connection->prepare(
-            "SELECT potential_matches.match_id, potential_matches.similarity_score, potential_matches.created_at,
-                items.item_id, items.title, items.description, items.location_found, items.date_found, items.time_found
+            "SELECT potential_matches.match_id, potential_matches.semantic_score,
+                potential_matches.created_at,
+                items.item_id, items.title, items.description, items.category_id,
+                items.location_id, items.date_found, items.time_found,
+                categories.name AS category_name,
+                locations.name AS location_found
             FROM potential_matches
-            INNER JOIN lost_reports ON potential_matches.report_id = lost_reports.report_id
+            INNER JOIN lost_reports ON potential_matches.report_id = lost_reports.lost_report_id
             INNER JOIN items ON potential_matches.item_id = items.item_id
+            LEFT JOIN categories ON items.category_id = categories.category_id
+            LEFT JOIN locations ON items.location_id = locations.location_id
             WHERE lost_reports.report_code = :reportCode
                 AND lost_reports.status = 'active'
                 AND items.status = 'unclaimed'
-            ORDER BY potential_matches.similarity_score DESC, potential_matches.created_at DESC"
+            ORDER BY potential_matches.semantic_score DESC, potential_matches.created_at DESC"
         );
         $stmt->execute(['reportCode' => $reportCode]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function create(int $reportId, int $itemId, float $similarityScore): bool {
+    public function create(int $reportId, int $itemId, float $semanticScore): bool {
         $stmt = $this->connection->prepare(
-            'INSERT INTO potential_matches (report_id, item_id, similarity_score)
-            VALUES (:reportId, :itemId, :similarityScore)
-            ');
+            'INSERT INTO potential_matches (report_id, item_id, semantic_score)
+            VALUES (:reportId, :itemId, :semanticScore)
+            ON CONFLICT (report_id, item_id)
+            DO UPDATE SET semantic_score = EXCLUDED.semantic_score'
+        );
 
         return $stmt->execute([
             'reportId' => $reportId,
             'itemId' => $itemId,
-            'similarityScore' => $similarityScore
+            'semanticScore' => $semanticScore
         ]);
     }
 
@@ -52,7 +60,7 @@ class PotentialMatchRepository {
         $stmt = $this->connection->prepare(
             'DELETE FROM potential_matches AS pm
              USING lost_reports AS lr
-             WHERE pm.report_id = lr.report_id
+             WHERE pm.report_id = lr.lost_report_id
                 AND lr.report_code = :reportCode
                 AND pm.match_id = :matchId'
         );

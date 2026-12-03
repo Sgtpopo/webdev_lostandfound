@@ -3,8 +3,8 @@
 class EmailService {
     private EmailJSClient $emailJSClient;
 
-    public function __construct() {
-        $this->emailJSClient = new EmailJSClient();
+    public function __construct(?PDO $connection = null) {
+        $this->emailJSClient = new EmailJSClient($connection);
     }
 
     public function sendEmailPotentialMatchNotification(array $lostReport, array $item): array {

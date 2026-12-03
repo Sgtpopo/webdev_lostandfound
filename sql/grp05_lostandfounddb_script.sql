@@ -1,70 +1,139 @@
+-- ============================================================
+-- PUP-SPOT LOST & FOUND DATABASE SCHEMA
+-- PostgreSQL | grp05_lostandfounddb
+--
+-- Run this script first, then the necessary-data script.
+-- ============================================================
+
 -- 1. CATEGORIES
 CREATE TABLE categories (
     category_id SERIAL PRIMARY KEY,
     name VARCHAR(100) NOT NULL
 );
 
--- 2. ITEMS
-CREATE TABLE items (
-    item_id SERIAL PRIMARY KEY,
-    category_id INT REFERENCES categories(category_id) ON DELETE SET NULL,
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    location_found VARCHAR(255),
-    date_found DATE,
-    time_found TIME,
-    status VARCHAR(50) DEFAULT 'unclaimed' CHECK (status IN ('unclaimed', 'claimed', 'archived'))
+-- 2. LOCATIONS
+CREATE TABLE locations (
+    location_id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL UNIQUE
 );
 
--- 3. LOST_REPORTS
-CREATE TABLE lost_reports (
-    report_id SERIAL PRIMARY KEY,
-    report_code VARCHAR(50) UNIQUE NOT NULL,
-    category_id INT REFERENCES categories(category_id) ON DELETE SET NULL,
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    location_lost VARCHAR(255),
-    date_lost DATE,
-    time_lost TIME,
+-- 3. USERS (student accounts)
+CREATE TABLE users (
+    user_id SERIAL PRIMARY KEY,
     full_name VARCHAR(150) NOT NULL,
-    student_number VARCHAR(50),
+    student_number VARCHAR(50) UNIQUE NOT NULL,
     email VARCHAR(150),
     phone_number VARCHAR(50),
-    contact_preference VARCHAR(10) NOT NULL DEFAULT 'email' CHECK (contact_preference IN ('email', 'sms')),
-    status VARCHAR(50) DEFAULT 'active' CHECK (status IN ('active', 'resolved', 'cancelled')),
+    default_contact_pref VARCHAR(10) NOT NULL DEFAULT 'email'
+        CHECK (default_contact_pref IN ('email', 'sms')),
+    password VARCHAR(255) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT chk_lost_reports_contact
+    CONSTRAINT chk_users_contact
     CHECK (email IS NOT NULL OR phone_number IS NOT NULL)
 );
 
--- 4. CLAIMS
-CREATE TABLE claims (
-    claim_id SERIAL PRIMARY KEY,
-    claim_code VARCHAR(50) UNIQUE NOT NULL,
-    item_id INT REFERENCES items(item_id) ON DELETE CASCADE,
-    full_name VARCHAR(150) NOT NULL,
-    student_number VARCHAR(50),
-    email VARCHAR(150),
-    phone_number VARCHAR(50),
-    contact_preference VARCHAR(10) NOT NULL DEFAULT 'email' CHECK (contact_preference IN ('email', 'sms')),
-    status VARCHAR(50) DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
-    CONSTRAINT chk_claims_contact
-    CHECK (email IS NOT NULL OR phone_number IS NOT NULL)
-);
-
--- 5. POTENTIAL_MATCHES
-CREATE TABLE potential_matches (
-    match_id SERIAL PRIMARY KEY,
-    report_id INT REFERENCES lost_reports(report_id) ON DELETE CASCADE,
-    item_id INT REFERENCES items(item_id) ON DELETE CASCADE,
-    similarity_score NUMERIC(5, 2) NOT NULL DEFAULT 0 CHECK (similarity_score >= 0 AND similarity_score <= 100),
+-- 4. ADMINS
+CREATE TABLE admins (
+    admin_id SERIAL PRIMARY KEY,
+    name VARCHAR(150) NOT NULL,
+    password VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL DEFAULT 'admin'
+        CHECK (role IN ('admin', 'super_admin')),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 6. ITEM_IMAGES
+-- 5. STUDENT ID IMAGES (one uploaded ID per student account)
+CREATE TABLE student_id_images (
+    student_id_image_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL UNIQUE REFERENCES users(user_id) ON DELETE CASCADE,
+    storage_key VARCHAR(100) NOT NULL,
+    mime_type VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 6. ITEMS (found items)
+CREATE TABLE items (
+    item_id SERIAL PRIMARY KEY,
+    category_id INT REFERENCES categories(category_id) ON DELETE SET NULL,
+    location_id INT REFERENCES locations(location_id) ON DELETE SET NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    date_found DATE,
+    time_found TIME,
+    status VARCHAR(50) DEFAULT 'unclaimed'
+        CHECK (status IN ('unclaimed', 'claimed', 'archived')),
+    logged_by INT REFERENCES admins(admin_id) ON DELETE SET NULL,
+    submitted_by VARCHAR(150),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 7. LOST_REPORTS
+CREATE TABLE lost_reports (
+    lost_report_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    category_id INT REFERENCES categories(category_id) ON DELETE SET NULL,
+    location_id INT REFERENCES locations(location_id) ON DELETE SET NULL,
+    report_code VARCHAR(50) UNIQUE NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    description TEXT,
+    date_lost DATE,
+    time_lost TIME,
+    status VARCHAR(50) DEFAULT 'active'
+        CHECK (status IN ('active', 'resolved', 'cancelled')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 8. CLAIMS
+CREATE TABLE claims (
+    claim_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    item_id INT REFERENCES items(item_id) ON DELETE CASCADE,
+    claim_code VARCHAR(50) UNIQUE NOT NULL,
+    status VARCHAR(50) DEFAULT 'pending'
+        CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_by INT REFERENCES admins(admin_id) ON DELETE SET NULL,
+    reviewed_at TIMESTAMP
+);
+
+-- 9. CLAIM_EVIDENCE
+-- question_id values are defined in the application code.
+CREATE TABLE claim_evidence (
+    evidence_id SERIAL PRIMARY KEY,
+    claim_id INT NOT NULL REFERENCES claims(claim_id) ON DELETE CASCADE,
+    question_id INT NOT NULL CHECK (question_id BETWEEN 1 AND 6),
+    answer TEXT,
+
+    CONSTRAINT uq_claim_evidence_question
+    UNIQUE (claim_id, question_id)
+);
+
+-- 10. CLAIM_EVIDENCE_IMAGES
+CREATE TABLE claim_evidence_images (
+    ev_image_id SERIAL PRIMARY KEY,
+    evidence_id INT NOT NULL REFERENCES claim_evidence(evidence_id) ON DELETE CASCADE,
+    storage_key VARCHAR(100) NOT NULL,
+    mime_type VARCHAR(50) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 11. POTENTIAL_MATCHES
+-- semantic_score is the final matching score produced by the
+-- PHP matching service.
+CREATE TABLE potential_matches (
+    match_id SERIAL PRIMARY KEY,
+    report_id INT NOT NULL REFERENCES lost_reports(lost_report_id) ON DELETE CASCADE,
+    item_id INT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
+    semantic_score NUMERIC(5, 2) NOT NULL DEFAULT 0
+        CHECK (semantic_score >= 0 AND semantic_score <= 100),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT uq_potential_matches_report_item
+    UNIQUE (report_id, item_id)
+);
+
+-- 12. ITEM_IMAGES
 CREATE TABLE item_images (
     item_image_id SERIAL PRIMARY KEY,
     item_id INT NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
@@ -73,16 +142,16 @@ CREATE TABLE item_images (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 7. LOST_REPORT_IMAGES
+-- 13. LOST_REPORT_IMAGES
 CREATE TABLE lost_report_images (
-    report_image_id SERIAL PRIMARY KEY,
-    report_id INT NOT NULL REFERENCES lost_reports(report_id) ON DELETE CASCADE,
+    lost_report_image_id SERIAL PRIMARY KEY,
+    report_id INT NOT NULL REFERENCES lost_reports(lost_report_id) ON DELETE CASCADE,
     storage_key VARCHAR(100) NOT NULL,
     mime_type VARCHAR(50) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- 8. CLAIM_IMAGES
+-- 14. CLAIM_IMAGES
 CREATE TABLE claim_images (
     claim_image_id SERIAL PRIMARY KEY,
     claim_id INT NOT NULL REFERENCES claims(claim_id) ON DELETE CASCADE,
@@ -90,3 +159,34 @@ CREATE TABLE claim_images (
     mime_type VARCHAR(50) NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 15. SETTINGS
+CREATE TABLE settings (
+    settings_id SERIAL PRIMARY KEY,
+    settings_key VARCHAR(100) UNIQUE NOT NULL,
+    settings_val TEXT,
+    updated_by INT REFERENCES admins(admin_id) ON DELETE SET NULL,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 16. NOTIFICATIONS
+CREATE TABLE notifications (
+    notification_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    status VARCHAR(20) NOT NULL DEFAULT 'unread'
+        CHECK (status IN ('unread', 'read'))
+);
+
+-- Helpful lookup indexes.
+CREATE INDEX idx_items_category ON items(category_id);
+CREATE INDEX idx_items_location ON items(location_id);
+CREATE INDEX idx_items_status ON items(status);
+CREATE INDEX idx_lost_reports_user ON lost_reports(user_id);
+CREATE INDEX idx_lost_reports_status ON lost_reports(status);
+CREATE INDEX idx_claims_user ON claims(user_id);
+CREATE INDEX idx_claims_status ON claims(status);
+CREATE INDEX idx_claim_evidence_claim ON claim_evidence(claim_id);
+CREATE INDEX idx_notifications_user ON notifications(user_id);
+CREATE INDEX idx_notifications_status ON notifications(status);

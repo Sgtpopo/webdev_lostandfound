@@ -1,91 +1,205 @@
 # API reference
 
-Reviewed against `main` revision `9a803d2` (November 5, 2026). The API is implemented in `src/controllers/publicController.php` and `src/controllers/adminController.php`, with business logic in `src/services/`.
+The API is implemented in `src/controllers/publicController.php` and `src/controllers/adminController.php`, with business logic in `src/services/`. Both controllers match HTTP methods and paths, remove query strings before route matching, and return JSON unless an image route streams a file.
 
 Local base URLs:
 
-- Public interface and API: `http://127.0.0.1:8000`
-- Admin interface and API: `http://127.0.0.1:8001`
+- Public API: `http://127.0.0.1:8000`
+- Admin API: `http://127.0.0.1:8001`
 
-All API responses are JSON unless an image endpoint successfully streams an image file. For multipart requests, send form fields and image files using the `images` field name.
+Most endpoints that create or update records accept JSON. Multipart form data is required for image uploads. Public and admin sessions are separate keys in the same PHP session store.
 
 ## Public API
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/public/items` | List unclaimed found items |
-| GET | `/api/public/items/search` | Search/filter found items using query parameters |
-| GET | `/api/public/items/images/{imageId}` | Retrieve an item image |
-| GET | `/api/public/lost-reports/images/{imageId}` | Retrieve a lost-report image |
-| GET | `/api/public/categories` | List categories |
-| GET | `/api/public/categories/{id}` | Retrieve a category |
-| POST | `/api/public/lost-reports/add` | Submit a lost-item report, optionally with images |
-| POST | `/api/public/lost-reports/view` | Look up a report using `report_code` |
-| POST | `/api/public/lost-reports/cancel` | Request cancellation using `report_code` |
-| GET | `/api/public/lost-reports/matches/{reportCode}` | Retrieve potential matches for a report |
-| DELETE | `/api/public/lost-reports/matches/{reportCode}/{matchId}` | Remove a potential match from a report |
-| POST | `/api/public/claims/add` | Submit a claim, optionally with images |
-| POST | `/api/public/claims/view` | Look up a claim using `claim_code` |
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/public/auth/register` | Guest | Create a student account and upload one student ID image |
+| POST | `/api/public/auth/login` | Guest | Log in with `identifier` (email or student number) and `password` |
+| POST | `/api/public/auth/logout` | Student session | Clear the student session |
+| GET | `/api/public/auth/me` | Student | Return the current student profile |
+| PATCH | `/api/public/auth/profile` | Student | Update name, student number, contact details, contact preference, or password |
+| POST | `/api/public/auth/student-id` | Student | Upload or replace the student ID image |
+| GET | `/api/public/auth/student-id` | Student | Stream the current student's ID image |
+| GET | `/api/public/items` | Public | List unclaimed found items |
+| GET | `/api/public/items/search` | Public | Search or filter unclaimed found items |
+| GET | `/api/public/items/images/{imageId}` | Public | Stream a found-item image |
+| GET | `/api/public/categories` | Public | List categories |
+| GET | `/api/public/categories/{id}` | Public | Retrieve one category |
+| GET | `/api/public/locations` | Public | List locations |
+| GET | `/api/public/locations/{id}` | Public | Retrieve one location |
+| POST | `/api/public/lost-reports/add` | Student | Create a lost report, optionally with images |
+| GET | `/api/public/lost-reports` | Student | List the current student's lost reports |
+| POST | `/api/public/lost-reports/view` | Student owner | Look up an active report using `report_code` |
+| POST | `/api/public/lost-reports/cancel` | Student owner | Cancel an active report using `report_code` |
+| GET | `/api/public/lost-reports/matches/{reportCode}` | Student owner | List potential matches for a report |
+| DELETE | `/api/public/lost-reports/matches/{reportCode}/{matchId}` | Student owner | Remove a potential match |
+| GET | `/api/public/lost-reports/images/{imageId}` | Student owner | Stream a lost-report image |
+| GET | `/api/public/claims/evidence-questions` | Public | List the six ownership questions |
+| GET | `/api/public/claims` | Student | List the current student's claims |
+| POST | `/api/public/claims/add` | Student | Create a claim with evidence and optional images |
+| POST | `/api/public/claims/view` | Student owner | Look up a claim using `claim_code` |
+| GET | `/api/public/claims/images/{imageId}` | Student owner | Stream a claim image |
+| GET | `/api/public/claims/evidence-images/{imageId}` | Student owner | Stream a claim-evidence image |
+| GET | `/api/public/notifications` | Student | List notifications; optional `status=unread` or `status=read` |
+| GET | `/api/public/notifications/unread-count` | Student | Return the unread notification count |
+| PATCH | `/api/public/notifications/read-all` | Student | Mark every notification as read |
+| PATCH | `/api/public/notifications/read/{notificationId}` | Student owner | Mark one notification as read |
 
-The report and claim tracking endpoints use POST request bodies containing the relevant reference code. The controller reads JSON request bodies for these lookups. Report and claim creation use `RequestUtils::getRequestData()` and may receive uploaded files in `$_FILES['images']`.
+### Registration and login shapes
+
+`POST /api/public/auth/register` is multipart form data:
+
+| Field | Required | Notes |
+| --- | --- | --- |
+| `full_name` | Yes | Maximum 150 characters |
+| `student_number` | Yes | Maximum 50 characters; unique |
+| `email` | Conditional | Required when `default_contact_pref` is `email` |
+| `phone_number` | Conditional | Required when `default_contact_pref` is `sms` |
+| `default_contact_pref` | No | `email` or `sms`; defaults to `email` |
+| `password` | Yes | At least 8 characters |
+| `confirm_password` | No | Must match `password` when supplied |
+| `student_id` or `student_id_image` | Yes | Exactly one JPEG, PNG, or WebP file |
+
+At least one contact channel is required. Duplicate student numbers and duplicate email addresses return HTTP 409.
+
+`POST /api/public/auth/login` accepts JSON:
+
+~~~json
+{
+  "identifier": "student@example.com",
+  "password": "Password123!"
+}
+~~~
+
+`identifier` can be an email address or student number. The response omits the password hash.
+
+### Lost reports
+
+`POST /api/public/lost-reports/add` accepts multipart or form data. Required fields are `category_id`, `location_id`, `title`, `description`, `date_lost`, and `time_lost`. `images` is an optional set of up to five images. The server generates `report_code` and takes `user_id` from the session.
+
+`POST /api/public/lost-reports/view` accepts `{ "report_code": "LR-2026-123456" }`. Only active reports owned by the current student are returned.
+
+`POST /api/public/lost-reports/cancel` accepts the same body. It cancels an active report owned by the current student.
+
+Potential-match lookup and deletion are restricted to the report owner. Deleting a match requires both the report code and the match ID.
+
+### Claims and evidence
+
+`POST /api/public/claims/add` accepts `item_id` plus one or both evidence inputs:
+
+- `evidence`: a JSON array or a JSON string containing objects with `question_id` and `answer`. Question IDs are 1 through 6. Each question may appear once. Answers up to 2000 characters. Question 6 may have a null answer when a photo is attached.
+- `evidence_images`: one or more photo-proof files for question 6.
+- `images`: optional general claim images.
+
+The claim must be for an unclaimed item. A student cannot create a second pending claim for the same item. The server generates `claim_code` and takes `user_id` from the session. Claim row, answers, and images are saved in one transaction.
+
+Example evidence array:
+
+~~~json
+[
+  { "question_id": 1, "answer": "Black leather wallet." },
+  { "question_id": 3, "answer": "Student ID and two cards." }
+]
+~~~
+
+`POST /api/public/claims/view` accepts `{ "claim_code": "CLM-2026-123456" }`. Only the owning student can view the claim and its evidence.
 
 ## Admin API
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/api/admin/test` | Check that the admin API can respond |
-| GET | `/api/admin/items` | List all found items |
-| GET | `/api/admin/items/{id}` | Retrieve one item |
-| POST | `/api/admin/items/add` | Create an item with optional images |
-| PATCH | `/api/admin/items/update/{id}` | Update item fields |
-| POST | `/api/admin/items/{id}/images` | Add images to an item |
-| DELETE | `/api/admin/items/{id}/images/{imageId}` | Delete an item image |
-| GET | `/api/admin/lost-reports` | List lost reports |
-| GET | `/api/admin/lost-reports/{id}` | Retrieve one lost report |
-| GET | `/api/admin/lost-reports/matches/{reportCode}` | Retrieve potential matches for a report |
-| PATCH | `/api/admin/lost-reports/update/{id}` | Update a lost report |
-| GET | `/api/admin/claims` | List claims |
-| GET | `/api/admin/claims/{id}` | Retrieve one claim |
-| PATCH | `/api/admin/claims/update/{id}` | Update a claim |
-| GET | `/api/admin/items/images/{imageId}` | Retrieve an item image |
-| GET | `/api/admin/lost-reports/images/{imageId}` | Retrieve a lost-report image |
-| GET | `/api/admin/claims/images/{imageId}` | Retrieve a claim image |
-| GET | `/api/admin/categories` | List categories |
-| GET | `/api/admin/categories/{id}` | Retrieve a category |
-| GET | `/api/admin/sms/stats` | Retrieve TextBee gateway statistics |
-| GET | `/api/admin/sms/devices` | Retrieve TextBee gateway devices |
+Every admin route requires an administrator session except `POST /api/admin/auth/login` and `POST /api/admin/auth/logout`. Administrator management and settings require the `super_admin` role.
+
+| Method | Path | Role | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/admin/auth/login` | Guest | Log in with `name` and `password` |
+| POST | `/api/admin/auth/logout` | Any | Clear the admin session |
+| GET | `/api/admin/auth/me` | Admin | Return the current administrator |
+| PATCH | `/api/admin/auth/profile` | Admin | Update own name or password; role changes are blocked |
+| GET | `/api/admin/dashboard` | Admin | Pending claims, active reports, unclaimed items, and totals |
+| GET | `/api/admin/admins` | Admin | List administrators |
+| POST | `/api/admin/admins/add` | Super Admin | Create an administrator |
+| PATCH | `/api/admin/admins/update/{id}` | Super Admin | Update name, password, or role |
+| GET | `/api/admin/settings` | Super Admin | List integration settings with masked secrets |
+| PATCH | `/api/admin/settings` | Super Admin | Update integration settings |
+| GET | `/api/admin/users` | Admin | List student accounts |
+| GET | `/api/admin/users/{id}` | Admin | Retrieve a student and student ID image metadata |
+| GET | `/api/admin/student-ids/images/{imageId}` | Admin | Stream a student ID image |
+| GET | `/api/admin/items` | Admin | List all found items |
+| GET | `/api/admin/items/{id}` | Admin | Retrieve one item |
+| POST | `/api/admin/items/add` | Admin | Create a found item with optional images |
+| PATCH | `/api/admin/items/update/{id}` | Admin | Update item fields or status |
+| POST | `/api/admin/items/{id}/images` | Admin | Add images to an item |
+| DELETE | `/api/admin/items/{id}/images/{imageId}` | Admin | Delete an item image |
+| GET | `/api/admin/items/images/{imageId}` | Admin | Stream an item image |
+| GET | `/api/admin/lost-reports` | Admin | List all lost reports |
+| GET | `/api/admin/lost-reports/{id}` | Admin | Retrieve one lost report |
+| GET | `/api/admin/lost-reports/matches/{reportCode}` | Admin | List potential matches for a report |
+| PATCH | `/api/admin/lost-reports/update/{id}` | Admin | Update report fields or status |
+| GET | `/api/admin/lost-reports/images/{imageId}` | Admin | Stream a lost-report image |
+| GET | `/api/admin/claims` | Admin | List all claims |
+| GET | `/api/admin/claims/{id}` | Admin | Retrieve one claim and its evidence |
+| PATCH | `/api/admin/claims/update/{id}` | Admin | Approve, reject, or reset a claim |
+| GET | `/api/admin/claims/images/{imageId}` | Admin | Stream a claim image |
+| GET | `/api/admin/claim-evidence/images/{imageId}` | Admin | Stream a claim-evidence image |
+| GET | `/api/admin/categories` | Admin | List categories |
+| GET | `/api/admin/categories/{id}` | Admin | Retrieve one category |
+| GET | `/api/admin/locations` | Admin | List locations |
+| POST | `/api/admin/locations/add` | Admin | Create a location |
+| GET | `/api/admin/locations/{id}` | Admin | Retrieve one location |
+| GET | `/api/admin/sms/stats` | Admin | TextBee gateway statistics |
+| GET | `/api/admin/sms/devices` | Admin | TextBee gateway devices |
+| GET | `/api/admin/test` | Admin | Basic admin API response check |
+
+### Admin authentication
+
+`POST /api/admin/auth/login` accepts:
+
+~~~json
+{
+  "name": "Super Administrator",
+  "password": "ChangeMe123!"
+}
+~~~
+
+Administrator names are unique at the application level. The last Super Admin cannot be demoted. An administrator cannot remove their own Super Admin role through the self-profile route.
+
+### Settings
+
+`GET /api/admin/settings` returns entries with `key`, masked `value`, `is_set`, `source` (`database`, `environment`, or `unset`), `updated_by`, and `updated_at`. Supported keys:
+
+- `textbee_api_key`
+- `textbee_base_url`
+- `emailjs_base_url`
+- `emailjs_service_id`
+- `emailjs_template_id`
+- `emailjs_public_key`
+
+`PATCH /api/admin/settings` accepts either a flat object or `{ "settings": { ... } }`. Set a value to an empty string or `null` to remove the database override and fall back to `.env`. Database values take precedence over environment values. API keys are masked in responses.
+
+### Item and report field rules
+
+Item status is `unclaimed`, `claimed`, or `archived`. Report status is `active`, `resolved`, or `cancelled`. Claim status is `pending`, `approved`, or `rejected`. Updating a claim to approved marks its item as claimed and removes the item's potential matches. Updating a claim away from `pending` records `reviewed_by` and `reviewed_at`.
+
+Changing item or report fields that participate in matching refreshes stored matches. Changing an item to claimed or archived removes its matches. Changing a report to resolved or cancelled removes its matches.
 
 ## Request and response behavior
 
-- Controllers remove query strings before matching route paths. The public item-search route parses its query string as filters.
-- Creation and update services validate required/general fields, date/time values, category references and supported status values where applicable. Validation failures return an error message and an HTTP error status.
-- Missing records generally return a JSON message and HTTP 404. Exact message text varies by service.
-- Item/report/claim creation can save image files and their database metadata as part of a transaction. If saving fails, the service rolls back the database transaction and removes files saved during that operation.
-- Image uploads accept JPEG, PNG and WebP. The service limits uploads to five images per record and 5 MB per image. Item image additions also check the total image count.
-- Image responses set the stored MIME type, content length and `X-Content-Type-Options: nosniff`. Admin claim images use private cache headers; item/report images use the configured route behavior.
-- Potential-match generation runs after an item or lost report is created and when relevant item/report fields are updated. The service stores candidates at a similarity score of 60 or higher. Removing a match requires both the report code and match ID.
-
-## Notifications
-
-TextBee and EmailJS clients are integrated through SMS/email services. The potential-match service selects the notification channel using the report's `contact_preference` and available contact detail. Claim creation also sends a notification through the selected channel. Actual delivery depends on valid credentials, provider availability and the provider response; code integration alone is not proof of delivery.
-
-The SMS statistics and devices endpoints are gateway diagnostics. They do not send a message.
-
-## Important access-control considerations
-
-The repository uses separate database connections for its public and administrative APIs:
-
-- public/index.php uses Connection::getPublicConnection(), authenticating with DB_PUBLIC_USER and DB_PUBLIC_PASSWORD.
-- admin/index.php uses Connection::getAdminConnection(), authenticating with DB_USER and DB_PASSWORD.
-
-These connections use separate PostgreSQL accounts with different privileges. Administrative access is intended to be restricted through campus private network access or equivalent network-level controls. The application does not implement individual Admin login accounts or session-based authentication.
+- Route matching runs on the URL path without its query string. The item-search route parses query parameters as filters.
+- Services validate required fields, category and location references, dates and times, statuses, contact preferences, and ownership.
+- Missing records return JSON with HTTP 404. Validation errors use HTTP 400, missing sessions use 401, role failures use 403, and duplicate student numbers, emails, admin names, or pending claims use 409.
+- Successful creates use HTTP 201 where the service sets it. Other successful writes generally return a message and the updated record or count.
+- Image uploads accept JPEG, PNG, and WebP, at most 5 MB per file. A record supports up to five images. Student registration and replacement require exactly one student ID image.
+- Image responses set the stored MIME type, content length, `X-Content-Type-Options: nosniff`, and cache headers. Student ID, lost-report, claim, and evidence images are private; item images are public.
+- In-app notifications are created for account creation, report creation and cancellation, claim submission and review, and new potential matches. Email and SMS use the student's contact preference and require provider configuration.
+- Semantic matching is a placeholder. `SEMANTIC_SERVICE_URL` enables the PHP client, but the Python service currently returns HTTP 501 for scoring. The rule-based score remains the fallback.
 
 ## Source files
 
 - Controllers: `src/controllers/publicController.php`, `src/controllers/adminController.php`
 - Services: `src/services/`
 - Repositories: `src/repositories/`
-- Request parsing/validation: `src/utils/requestUtils.php`
-- Entrypoints: `public/index.php`, `admin/index.php`
+- Session guards: `src/utils/sessionUtils.php`
+- Request parsing and validation: `src/utils/requestUtils.php`
+- Integration settings: `src/utils/integrationConfig.php`, `src/services/settingService.php`
+- Entry points: `public/index.php`, `admin/index.php`
 
-Check the controller and service source before relying on an undocumented response field or exact validation rule.
+Check the controller and service source before relying on an undocumented response field or exact validation message.

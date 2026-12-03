@@ -4,25 +4,34 @@ class LostReportService {
     private PDO $connection;
     private LostReportRepository $lostReportRepository;
     private CategoryRepository $categoryRepository;
+    private LocationRepository $locationRepository;
 
     private PotentialMatchService $potentialMatchService;
     private SMSService $smsService;
     private EmailService $emailService;
     private ImageService $imageService;
+    private NotificationService $notificationService;
 
     public function __construct(PDO $connection) {
         $this->connection = $connection;
         $this->lostReportRepository = new LostReportRepository($connection);
         $this->categoryRepository = new CategoryRepository($connection);
+        $this->locationRepository = new LocationRepository($connection);
         $this->potentialMatchService = new PotentialMatchService($connection);
-        $this->smsService = new SMSService();
-        $this->emailService = new EmailService();
+        $this->smsService = new SMSService($connection);
+        $this->emailService = new EmailService($connection);
         $this->imageService = new ImageService($connection);
+        $this->notificationService = new NotificationService($connection);
     }
 
     public function getAllLostReports(): array {
         $reports = $this->lostReportRepository->getAll();
-        return $this->imageService->attachImageUrls('lost-reports', $reports, 'report_id');
+        return $this->imageService->attachImageUrls('lost-reports', $reports, 'lost_report_id', 'admin');
+    }
+
+    public function getMyLostReports(int $userId): array {
+        $reports = $this->lostReportRepository->getByUserId($userId);
+        return $this->imageService->attachImageUrls('lost-reports', $reports, 'lost_report_id', 'public');
     }
 
     public function getLostReportById(int $id): array {
@@ -31,7 +40,7 @@ class LostReportService {
 
         if ($failure) return $failure;
 
-        return $this->imageService->attachImageUrls('lost-reports', [$success], 'report_id')[0];
+        return $this->imageService->attachImageUrls('lost-reports', [$success], 'lost_report_id', 'admin')[0];
     }
 
     public function updateLostReport(int $reportId, array $data): array {
@@ -41,15 +50,19 @@ class LostReportService {
             return ['message' => 'Lost report not found.'];
         }
 
-        $data = RequestUtils::normalizeContactFields($data);
+        $allowedFields = [
+            'category_id', 'location_id', 'title', 'description',
+            'date_lost', 'time_lost', 'status'
+        ];
 
-        $validationError = RequestUtils::validatePatchFields($data, LostReport::class);
-        if ($validationError) return $validationError;
+        foreach (array_keys($data) as $field) {
+            if (!in_array($field, $allowedFields, true)) {
+                http_response_code(400);
+                return ['message' => "Unexpected field: $field"];
+            }
+        }
 
         $validationError = RequestUtils::validateGeneralFields($data);
-        if ($validationError) return $validationError;
-
-        $validationError = RequestUtils::validateContactPreference($data, $report);
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateDateTimeFields($data);
@@ -64,13 +77,21 @@ class LostReportService {
             }
         }
 
+        if (isset($data['location_id'])) {
+            $location = $this->locationRepository->getById((int) $data['location_id']);
+
+            if (!$location) {
+                http_response_code(400);
+                return ['message' => 'Invalid location_id provided.'];
+            }
+        }
+
         if (array_key_exists('status', $data)) {
             $allowedStatuses = ['active', 'resolved', 'cancelled'];
             if (!is_string($data['status']) || !in_array($data['status'], $allowedStatuses, true)) {
                 http_response_code(400);
                 return ['message' => 'Invalid status provided. Allowed values: active, resolved, cancelled.'];
             }
-
         }
 
         $success = $this->lostReportRepository->update($reportId, $data);
@@ -83,22 +104,9 @@ class LostReportService {
             if ($updatedReport) {
                 if (
                     $report['status'] !== 'cancelled' &&
-                    $updatedReport['status'] === 'cancelled' &&
-                    $updatedReport['contact_preference'] === 'sms' &&
-                    !empty($updatedReport['phone_number'])
+                    $updatedReport['status'] === 'cancelled'
                 ) {
-                    $smsResult = $this->smsService->sendSMSLostReportCancellation($updatedReport);
-                    error_log('TextBee lost-report cancellation response: ' . json_encode($smsResult));
-                }
-
-                if (
-                    $report['status'] !== 'cancelled' &&
-                    $updatedReport['status'] === 'cancelled' &&
-                    $updatedReport['contact_preference'] === 'email' &&
-                    !empty($updatedReport['email'])
-                ) {
-                    $emailResult = $this->emailService->sendEmailLostReportCancellation($updatedReport);
-                    error_log('EmailJS lost-report cancellation response: ' . json_encode($emailResult));
+                    $this->notifyLostReportCancellation($updatedReport);
                 }
 
                 if ($updatedReport['status'] !== 'active') {
@@ -117,16 +125,15 @@ class LostReportService {
         return RequestUtils::handleUpdateFailure($success, $matchesRefreshed, $matchesSaved);
     }
 
-    public function createLostReport(array $data, array $uploads = []): array {
-        $data = RequestUtils::normalizeContactFields($data);
-
-        $validationError = RequestUtils::validateRequiredFields($data, LostReport::class, ['email', 'phone_number', 'contact_preference', 'location_lost', 'date_lost', 'time_lost', 'report_code']);
+    public function createLostReport(array $data, array $uploads, int $userId): array {
+        $validationError = RequestUtils::validateRequiredFields(
+            $data,
+            LostReport::class,
+            ['user_id', 'report_code', 'description', 'date_lost', 'time_lost']
+        );
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateGeneralFields($data);
-        if ($validationError) return $validationError;
-
-        $validationError = RequestUtils::validateContactPreference($data);
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateDateTimeFields($data);
@@ -139,24 +146,25 @@ class LostReportService {
             return ['message' => $error->getMessage()];
         }
 
-        if (!$this->categoryRepository->getById($data['category_id'])) {
+        if (!$this->categoryRepository->getById((int) $data['category_id'])) {
             http_response_code(400);
             return ['message' => 'Invalid category_id provided.'];
         }
 
+        if (!$this->locationRepository->getById((int) $data['location_id'])) {
+            http_response_code(400);
+            return ['message' => 'Invalid location_id provided.'];
+        }
+
         $report = new LostReport(
+            user_id: $userId,
+            category_id: (int) $data['category_id'],
+            location_id: (int) $data['location_id'],
             report_code: $this->generateReportCode(),
-            category_id: $data['category_id'],
             title: $data['title'],
-            description: $data['description'],
-            location_lost: ($data['location_lost'] ?? '') === '' ? null : $data['location_lost'],
+            description: ($data['description'] ?? '') === '' ? null : $data['description'],
             date_lost: ($data['date_lost'] ?? '') === '' ? null : $data['date_lost'],
-            time_lost: ($data['time_lost'] ?? '') === '' ? null : $data['time_lost'],
-            full_name: $data['full_name'],
-            student_number: $data['student_number'],
-            email: $data['email'] ?? null,
-            phone_number: $data['phone_number'] ?? null,
-            contact_preference: $data['contact_preference'] ?? 'email'
+            time_lost: ($data['time_lost'] ?? '') === '' ? null : $data['time_lost']
         );
 
         $savedStorageKeys = [];
@@ -170,7 +178,11 @@ class LostReportService {
                 return RequestUtils::handleCreateFailure(false);
             }
 
-            $savedStorageKeys = $this->imageService->saveUploads('lost-reports', (int) $createdReport['report_id'], $validatedUploads);
+            $savedStorageKeys = $this->imageService->saveUploads(
+                'lost-reports',
+                (int) $createdReport['lost_report_id'],
+                $validatedUploads
+            );
             $this->connection->commit();
         } catch (Throwable $error) {
             if ($this->connection->inTransaction()) {
@@ -185,21 +197,18 @@ class LostReportService {
 
         $matchesSaved = $this->potentialMatchService->findPotentialMatches($createdReport);
 
-        if (
-            $createdReport['contact_preference'] === 'sms' &&
-            !empty($createdReport['phone_number'])
-        ) {
-            $smsResult = $this->smsService->sendSMSLostReportCreation($createdReport);
-            error_log('TextBee lost-report creation response: ' . json_encode($smsResult));
-        } elseif (
-            $createdReport['contact_preference'] === 'email' &&
-            !empty($createdReport['email'])
-        ) {
-            $emailResult = $this->emailService->sendEmailLostReportCreation($createdReport);
-            error_log('EmailJS lost-report creation response: ' . json_encode($emailResult));
-        }
+        $this->notifyLostReportCreation($createdReport);
 
-        return RequestUtils::handleCreateFailure(true, $matchesSaved);
+        $response = RequestUtils::handleCreateFailure(true, $matchesSaved);
+        $response['report_code'] = $createdReport['report_code'];
+        $response['lost_report'] = $this->imageService->attachImageUrls(
+            'lost-reports',
+            [$createdReport],
+            'lost_report_id',
+            'public'
+        )[0];
+
+        return $response;
     }
     
     public function getLostReportByCode(string $code): array {
@@ -214,20 +223,49 @@ class LostReportService {
 
         if ($failure) return $failure;
 
-        return $this->imageService->attachImageUrls('lost-reports', [$success], 'report_id')[0];
+        return $this->imageService->attachImageUrls('lost-reports', [$success], 'lost_report_id', 'public')[0];
     }
 
-    public function cancelLostReportByCode(string $code): array {
+    public function getLostReportImageFile(int $imageId, int $userId): array|false {
+        $report = $this->lostReportRepository->getByImageId($imageId);
+
+        if (!$report || (int) $report['user_id'] !== $userId) {
+            return false;
+        }
+
+        return $this->imageService->getImageFile('lost-reports', $imageId);
+    }
+
+    public function cancelLostReportByCode(string $code, int $userId): array {
         $report = $this->lostReportRepository->getByCode($code);
 
-        if (!$report || $report['status'] !== 'active') {
+        if (
+            !$report ||
+            $report['status'] !== 'active' ||
+            (int) $report['user_id'] !== $userId
+        ) {
             http_response_code(404);
             return ['message' => 'Active lost report not found.'];
         }
 
-        return $this->updateLostReport((int) $report['report_id'], ['status' => 'cancelled']);
+        return $this->updateLostReport((int) $report['lost_report_id'], ['status' => 'cancelled']);
     }
-    
+
+    public function cancelLostReportById(int $reportId, int $userId): array {
+        $report = $this->lostReportRepository->getById($reportId);
+
+        if (
+            !$report ||
+            $report['status'] !== 'active' ||
+            (int) $report['user_id'] !== $userId
+        ) {
+            http_response_code(404);
+            return ['message' => 'Active lost report not found.'];
+        }
+
+        return $this->updateLostReport($reportId, ['status' => 'cancelled']);
+    }
+
 
     // Private helper methods --------------------------------
     private function generateReportCode(): string {
@@ -235,5 +273,35 @@ class LostReportService {
             $code = 'LR-' . date('Y') . '-' . random_int(100000, 999999);
         } while ($this->lostReportRepository->codeExists($code));
         return $code;
+    }
+
+    private function notifyLostReportCreation(array $report): void {
+        $this->notificationService->notify(
+            (int) $report['user_id'],
+            "Your lost report {$report['report_code']} has been created."
+        );
+
+        if ($report['contact_preference'] === 'sms' && !empty($report['phone_number'])) {
+            $smsResult = $this->smsService->sendSMSLostReportCreation($report);
+            error_log('TextBee lost-report creation response: ' . json_encode($smsResult));
+        } elseif ($report['contact_preference'] === 'email' && !empty($report['email'])) {
+            $emailResult = $this->emailService->sendEmailLostReportCreation($report);
+            error_log('EmailJS lost-report creation response: ' . json_encode($emailResult));
+        }
+    }
+
+    private function notifyLostReportCancellation(array $report): void {
+        $this->notificationService->notify(
+            (int) $report['user_id'],
+            "Your lost report {$report['report_code']} has been cancelled."
+        );
+
+        if ($report['contact_preference'] === 'sms' && !empty($report['phone_number'])) {
+            $smsResult = $this->smsService->sendSMSLostReportCancellation($report);
+            error_log('TextBee lost-report cancellation response: ' . json_encode($smsResult));
+        } elseif ($report['contact_preference'] === 'email' && !empty($report['email'])) {
+            $emailResult = $this->emailService->sendEmailLostReportCancellation($report);
+            error_log('EmailJS lost-report cancellation response: ' . json_encode($emailResult));
+        }
     }
 }

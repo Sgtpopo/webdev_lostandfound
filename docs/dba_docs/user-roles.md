@@ -1,37 +1,67 @@
 # User roles and access model
 
-PUP-SPOT has separate public and administrative interfaces with separate database connections. It does not use application-level Admin login accounts.
+PUP-SPOT has separate public and administrative interfaces, separate PostgreSQL application connections, and individual application accounts. It uses PHP native sessions for student and administrator authentication.
 
-## Interface responsibilities
+## Roles
 
-| Interface / role | Responsibilities | Database connection |
+| Role | Responsibilities | Access |
 | --- | --- | --- |
-| Public student/guest | Browse and search found items, submit lost reports, submit claims, and use public tracking features | Public DB role (lostandfound_public) with limited privileges |
-| Campus Marshal/Admin | Manage found-item records, review claims, and update administrative statuses | Admin DB role (lostandfound_app) with broader application privileges |
-| PostgreSQL administrator | Provision the database, run schema and role scripts, and maintain roles/privileges | Setup and maintenance only; not an application connection |
+| Guest | Browse unclaimed found items, categories, and locations | Public read routes only |
+| Student | Register, manage profile, submit lost reports, view owned reports and matches, submit and view owned claims, receive notifications | Student session routes; ownership checks on reports, claims, and private images |
+| Administrator (`admin`) | Manage found items, review lost reports and claims, view student accounts and submitted ID images, view dashboard counts | Admin API routes except administrator management and settings |
+| Super Administrator (`super_admin`) | All administrator work plus administrator account management and integration settings | Admin API routes plus `super_admin` routes |
+| PostgreSQL administrator | Create the database, run schema/data/role scripts, and maintain database roles | Setup and maintenance only; not an application connection |
 
-These are interface responsibilities, not individual application accounts. The project does not provide an Admin username/password login or per-person identity management.
+Students are created through registration. The first Super Administrator is inserted by the required-data SQL script; additional administrators are created by a Super Admin.
 
-## Connection separation
+## Authentication
 
-- The public API uses the public database connection configured by DB_PUBLIC_USER and DB_PUBLIC_PASSWORD.
-- The admin API uses the admin application connection configured by DB_USER and DB_PASSWORD.
-- The public role is restricted to the database operations required by public workflows.
-- The admin role has broader permissions required by staff-facing management workflows.
-- The application should not connect using PostgreSQL's built-in postgres superuser.
+Student accounts store a unique student number, name, optional email and phone number, a contact preference, and a password hash. Registration requires exactly one student ID image. Login accepts an email address or student number. Student sessions use `user_id` and `user` keys.
 
-The role-creation SQL script defines the database roles and grants. Each API entry point uses the connection assigned to its interface.
+Administrator accounts store a name, a password hash, and a role. Login uses the administrator name and password. Admin sessions use `admin_id` and `admin` keys. Administrator names are unique at the application level, even though the database does not have a unique constraint on `admins.name`.
 
-## Deployment and security boundary
+The public and admin interfaces can run on different ports but share PHP's session storage for the same host. Namespaced session keys let a student session and an admin session coexist without being mistaken for one another.
 
-The intended deployment separates the public-facing API (Server A) from the administrative API (Server B). The administrative server is intended to be reachable only through the campus private network or equivalent network restrictions.
+## Route protection
 
-There is no Admin login layer by design. Network access restriction is therefore the administrative access boundary. Anyone who can reach the administrative server over the permitted network may potentially access its functions. This limitation is accepted for the current course project and should be considered before real-world deployment.
+- Public browsing, category, location, and evidence-question routes are open.
+- Lost-report creation, report lists, report lookup, cancellation, match lists, and match deletion require a student session. Report lookup and matches are limited to the report owner.
+- Claim creation, claim lists, claim lookup, claim images, evidence images, notifications, profile changes, and student ID access require a student session. Claim lookup and images are limited to the claim owner.
+- All admin routes require an administrator session except admin login and logout.
+- Administrator management and settings require `super_admin`.
+- The admin self-profile update accepts only name and password. It cannot change the account role.
+- The last Super Admin cannot be demoted. An administrator cannot remove their own Super Admin role.
 
-For local demonstrations, both interfaces can run from the same repository on separate PHP server ports (public: 8000, admin: 8001). This simulates the two-server arrangement; two ports on one computer do not provide physical or network isolation. Keep the admin server bound to localhost during local testing unless the demonstration environment specifically requires otherwise.
+## Image access
+
+| Image type | Public student | Owning student | Administrator |
+| --- | --- | --- | --- |
+| Found-item images | Yes | Yes | Yes |
+| Lost-report images | No | Yes | Yes |
+| Claim images | No | Yes | Yes |
+| Claim-evidence images | No | Yes | Yes |
+| Student ID images | No | No through public routes | Yes |
+
+Student ID images are sensitive administrative evidence. Keep `storage/` outside the web document root and do not expose filesystem paths in API responses.
+
+## Database connections
+
+- The public API uses `Connection::getPublicConnection()` with `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`.
+- The admin API uses `Connection::getAdminConnection()` with `DB_USER` and `DB_PASSWORD`.
+- The public role is limited to operations needed by student workflows. The role can read shared tables and submit reports, claims, evidence, images, matches, and notifications.
+- The admin role has broader access for account, settings, item, report, claim, and image management.
+- Neither entry point should use PostgreSQL's built-in `postgres` superuser.
+
+Database grants limit operations, but they do not identify the owner of a report or claim. Services enforce per-record ownership in addition to the database role.
+
+## Deployment boundary
+
+The intended deployment separates the public API from the administrative API. The administrative server should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are now present, but the project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+
+For local demonstrations, run the public interface on port 8000 and the admin interface on port 8001. This simulates the two-server arrangement but does not provide true network isolation.
 
 ## Credential handling
 
-Keep real database passwords in the local .env file only. Do not commit .env, real credentials, provider keys, or database dumps. Run the sample role script with private passwords as a PostgreSQL administrator during setup.
+Keep real database passwords and integration keys in the local `.env` file or in the admin settings table, not in Git. Do not commit `.env`, provider credentials, uploaded personal data, or database dumps. Change the bootstrap Super Administrator password after the first login. Run the sample role script with private passwords as a PostgreSQL administrator during setup.
 
-See [setup](setup.md) for configuration and [architecture](architecture.md) for the deployment model.
+See [setup](setup.md) for configuration, [architecture](architecture.md) for request flow, and [database reference](database.md) for roles and constraints.

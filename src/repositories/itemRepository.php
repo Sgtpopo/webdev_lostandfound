@@ -3,48 +3,65 @@
 class ItemRepository {
     private PDO $connection;
 
+    private string $selectWithLookups = 'SELECT items.*,
+            categories.name AS category_name,
+            locations.name AS location_found
+        FROM items
+        LEFT JOIN categories ON items.category_id = categories.category_id
+        LEFT JOIN locations ON items.location_id = locations.location_id';
+
     public function __construct(PDO $connection) {
         $this->connection = $connection;
     }
 
     public function getAll(): array {
-        $stmt = $this->connection->prepare('SELECT * FROM items');
+        $stmt = $this->connection->prepare(
+            $this->selectWithLookups . ' ORDER BY items.created_at DESC, items.item_id DESC'
+        );
         $stmt->execute();
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function getById(int $id): array|false {
-        $stmt = $this->connection->prepare('SELECT * FROM items WHERE item_id = :id');
+        $stmt = $this->connection->prepare(
+            $this->selectWithLookups . ' WHERE items.item_id = :id'
+        );
         $stmt->execute(['id' => $id]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
     public function create(Item $item): array|false {
         $stmt = $this->connection->prepare('INSERT INTO items (
-            category_id, 
-            title, 
-            description, 
-            location_found, 
-            date_found, 
-            time_found
-            ) 
+            category_id,
+            location_id,
+            title,
+            description,
+            date_found,
+            time_found,
+            logged_by,
+            submitted_by
+            )
             VALUES (
-            :categoryId, 
-            :title, 
-            :description, 
-            :locationFound, 
-            :dateFound, 
-            :timeFound
+            :categoryId,
+            :locationId,
+            :title,
+            :description,
+            :dateFound,
+            :timeFound,
+            :loggedBy,
+            :submittedBy
             ) RETURNING *');
 
         $stmt->execute([
             'categoryId' => $item->getCategoryId(),
+            'locationId' => $item->getLocationId(),
             'title' => $item->getTitle(),
             'description' => $item->getDescription(),
-            'locationFound' => $item->getLocationFound(),
             'dateFound' => $item->getDateFound(),
-            'timeFound' => $item->getTimeFound()
+            'timeFound' => $item->getTimeFound(),
+            'loggedBy' => $item->getLoggedBy(),
+            'submittedBy' => $item->getSubmittedBy()
         ]);
 
         return $stmt->fetch(PDO::FETCH_ASSOC);
@@ -57,7 +74,7 @@ class ItemRepository {
             $updates[] = "$field = :$field";
         }
 
-        if(empty($updates)) return false; 
+        if(empty($updates)) return false;
 
         $stmt = $this->connection->prepare('UPDATE items SET ' . implode(', ', $updates) . ' WHERE item_id = :itemId');
 
@@ -65,22 +82,25 @@ class ItemRepository {
     }
 
     public function getEligibleItems(string $dateLost): array {
-        $stmt = $this->connection->prepare('SELECT * FROM items WHERE status = :status AND (date_found IS NULL OR date_found >= :dateLost)');
+        $stmt = $this->connection->prepare(
+            $this->selectWithLookups . ' WHERE items.status = :status
+                AND (items.date_found IS NULL OR items.date_found >= :dateLost)'
+        );
         $stmt->execute(['status' => 'unclaimed', 'dateLost' => $dateLost]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function getAllUnclaimedItems(): array {
-        $stmt = $this->connection->prepare('SELECT * FROM items WHERE status = :status');
+        $stmt = $this->connection->prepare(
+            $this->selectWithLookups . ' WHERE items.status = :status
+                ORDER BY items.created_at DESC, items.item_id DESC'
+        );
         $stmt->execute(['status' => 'unclaimed']);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
     public function searchUnclaimed(array $filters): array {
-        $sql = 'SELECT items.*, categories.name AS category_name
-            FROM items
-            LEFT JOIN categories ON items.category_id = categories.category_id
-            WHERE items.status = :status';
+        $sql = $this->selectWithLookups . ' WHERE items.status = :status';
         $parameters = ['status' => 'unclaimed'];
 
         if (!empty($filters['title'])) {
@@ -93,8 +113,13 @@ class ItemRepository {
             $parameters['categoryId'] = $filters['category_id'];
         }
 
+        if (!empty($filters['location_id'])) {
+            $sql .= ' AND items.location_id = :locationId';
+            $parameters['locationId'] = $filters['location_id'];
+        }
+
         if (!empty($filters['location_found'])) {
-            $sql .= ' AND items.location_found ILIKE :locationFound';
+            $sql .= ' AND locations.name ILIKE :locationFound';
             $parameters['locationFound'] = '%' . $filters['location_found'] . '%';
         }
 

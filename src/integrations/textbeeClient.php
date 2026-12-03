@@ -1,12 +1,23 @@
 <?php
 
 class TextBeeClient {
+    private IntegrationConfig $config;
+
+    public function __construct(?PDO $connection = null) {
+        $this->config = new IntegrationConfig($connection);
+    }
 
     private function request(string $method, string $endpoint, ?array $data = null): array {
-        $env = parse_ini_file(__DIR__ . '/../../.env');
+        $apiKey = $this->config->get('textbee_api_key', 'TEXTBEE_API_KEY');
+        $baseUrl = $this->config->get('textbee_base_url', 'TEXTBEE_BASE_URL');
 
-        $apiKey = $env['TEXTBEE_API_KEY'];
-        $baseUrl = $env['TEXTBEE_BASE_URL'];
+        if (!$apiKey || !$baseUrl) {
+            return [
+                'success' => false,
+                'status' => 0,
+                'message' => 'TextBee is not configured.'
+            ];
+        }
 
         $ch = curl_init($baseUrl . $endpoint);
 

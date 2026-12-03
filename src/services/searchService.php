@@ -10,7 +10,7 @@ class SearchService {
     }
 
     public function searchItems(array $filters): array {
-        $allowedFields = ['title', 'category_id', 'location_found', 'date_found', 'time_found'];
+        $allowedFields = ['title', 'category_id', 'location_id', 'location_found', 'date_found', 'time_found'];
 
         foreach (array_keys($filters) as $field) {
             if (!in_array($field, $allowedFields, true)) {
@@ -48,10 +48,23 @@ class SearchService {
             $filters['category_id'] = (int) $filters['category_id'];
         }
 
+        if (isset($filters['location_id'])) {
+            if (
+                !is_scalar($filters['location_id']) ||
+                !ctype_digit((string) $filters['location_id']) ||
+                (int) $filters['location_id'] < 1
+            ) {
+                http_response_code(400);
+                return ['message' => 'Invalid location_id provided.'];
+            }
+
+            $filters['location_id'] = (int) $filters['location_id'];
+        }
+
         $validationError = RequestUtils::validateDateTimeFields($filters);
         if ($validationError) return $validationError;
 
         $items = $this->itemRepository->searchUnclaimed($filters);
-        return $this->imageService->attachImageUrls('items', $items, 'item_id');
+        return $this->imageService->attachImageUrls('items', $items, 'item_id', 'public');
     }
 }

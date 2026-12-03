@@ -7,14 +7,20 @@ class PotentialMatchService {
     private SMSService $smsService;
     private EmailService $emailService;
     private ImageService $imageService;
+    private NotificationService $notificationService;
+    private SemanticMatchClient $semanticMatchClient;
+
+    private const MATCH_THRESHOLD = 60;
 
     public function __construct(PDO $connection) {
         $this->potentialMatchRepository = new PotentialMatchRepository($connection);
         $this->itemRepository = new ItemRepository($connection);
         $this->lostReportRepository = new LostReportRepository($connection);
-        $this->smsService = new SMSService();
-        $this->emailService = new EmailService();
+        $this->smsService = new SMSService($connection);
+        $this->emailService = new EmailService($connection);
         $this->imageService = new ImageService($connection);
+        $this->notificationService = new NotificationService($connection);
+        $this->semanticMatchClient = new SemanticMatchClient($connection);
     }
 
     public function getAllPotentialMatches(): array {
@@ -26,7 +32,7 @@ class PotentialMatchService {
         return RequestUtils::handleFindFailure($success) ?? $success;
     }
 
-    public function getPotentialMatchesByReportCode(string $reportCode): array {
+    public function getPotentialMatchesByReportCode(string $reportCode, ?int $userId = null, string $surface = 'admin'): array {
         $report = $this->lostReportRepository->getByCode($reportCode);
         $failure = RequestUtils::handleFindFailure($report);
 
@@ -34,16 +40,26 @@ class PotentialMatchService {
             return $failure;
         }
 
+        if ($userId !== null && (int) $report['user_id'] !== $userId) {
+            http_response_code(404);
+            return ['message' => 'Resource not found.'];
+        }
+
         $matches = $this->potentialMatchRepository->getByReportCode($reportCode);
-        return $this->imageService->attachImageUrls('items', $matches, 'item_id');
+        return $this->imageService->attachImageUrls('items', $matches, 'item_id', $surface);
     }
 
-    public function deleteByReportCodeAndMatchId(string $reportCode, int $matchId): array {
+    public function deleteByReportCodeAndMatchId(string $reportCode, int $matchId, ?int $userId = null): array {
         $report = $this->lostReportRepository->getByCode($reportCode);
         $failure = RequestUtils::handleFindFailure($report);
 
         if ($failure) {
             return $failure;
+        }
+
+        if ($userId !== null && (int) $report['user_id'] !== $userId) {
+            http_response_code(403);
+            return ['message' => 'You do not have permission to change this lost report.'];
         }
 
         if (!$this->potentialMatchRepository->deleteByIdAndReportCode($matchId, $reportCode)) {
@@ -73,14 +89,15 @@ class PotentialMatchService {
         $matchesSaved = 0;
 
         foreach ($items as $item) {
-            $score = $this->calculateSimilarity($lostReport, $item);
+            $score = $this->scorePair($lostReport, $item);
 
-            if ($score >= 60 && $this->potentialMatchRepository->create(
-                    $lostReport['report_id'],
+            if ($score >= self::MATCH_THRESHOLD && $this->potentialMatchRepository->create(
+                    $lostReport['lost_report_id'],
                     $item['item_id'],
                     round($score, 2)
                 )) {
                 $matchesSaved++;
+                $this->notifyPotentialMatch($lostReport, $item);
             }
         }
 
@@ -99,10 +116,10 @@ class PotentialMatchService {
         $matchesSaved = 0;
 
         foreach ($reports as $report) {
-            $score = $this->calculateSimilarity($report, $item);
+            $score = $this->scorePair($report, $item);
 
-            if ($score >= 60 && $this->potentialMatchRepository->create(
-                    $report['report_id'],
+            if ($score >= self::MATCH_THRESHOLD && $this->potentialMatchRepository->create(
+                    $report['lost_report_id'],
                     $item['item_id'],
                     round($score, 2)
                 )) {
@@ -114,6 +131,14 @@ class PotentialMatchService {
     }
 
     private function notifyPotentialMatch(array $lostReport, array $item): void {
+        if (!empty($lostReport['user_id'])) {
+            $this->notificationService->notifyPotentialMatch(
+                (int) $lostReport['user_id'],
+                $item['title'],
+                $lostReport['report_code']
+            );
+        }
+
         $contactPreference = $lostReport['contact_preference'] ?? null;
 
         if ($contactPreference === 'sms' && !empty($lostReport['phone_number'])) {
@@ -129,10 +154,9 @@ class PotentialMatchService {
         $matchingFields = [
             'title',
             'description',
-            'location_lost',
-            'date_lost',
             'category_id',
-            'location_found',
+            'location_id',
+            'date_lost',
             'date_found'
         ];
 
@@ -146,6 +170,16 @@ class PotentialMatchService {
 
 
     // Private helper methods --------------------------------
+    private function scorePair(array $lostReport, array $item): float {
+        $semanticScore = $this->semanticMatchClient->score($lostReport, $item);
+
+        if ($semanticScore !== null) {
+            return $semanticScore;
+        }
+
+        return $this->calculateSimilarity($lostReport, $item);
+    }
+
     private function calculateSimilarity(array $lostReport, array $item): float {
         $score = 0;
         $totalWeight = 0;
@@ -174,11 +208,10 @@ class PotentialMatchService {
             $totalWeight += 0.15;
         }
 
-        // Location (15%) 
-        // Frontend should provide a dropdown of locations to ensure consistency in location names. didnt think of this earlier sry :(
-        if (!empty($lostReport['location_lost']) && !empty($item['location_found'])) {
+        // Location (15%)
+        if (!empty($lostReport['location_id']) && !empty($item['location_id'])) {
             $score += (
-                $lostReport['location_lost'] === $item['location_found'] ? 1.0 : 0.0
+                (int) $lostReport['location_id'] === (int) $item['location_id'] ? 1.0 : 0.0
             ) * 0.15;
             $totalWeight += 0.15;
         }

@@ -1,117 +1,92 @@
-# PUP-SPOT — Campus Lost and Found
+# PUP-SPOT: Campus Lost and Found
 
-PUP-SPOT is a campus Lost and Found system for browsing found items, submitting lost-item reports, requesting claims, and tracking submissions using reference codes.
+PUP-SPOT is a campus Lost and Found system. Students register and log in, browse found items, submit lost reports, review potential matches, claim found items with ownership evidence, and receive in-app and provider notifications. Administrators manage items and lost reports, review claims, manage student accounts, and configure notification integrations.
 
-This guide covers setting up a local copy of the project.
+This guide covers local setup. Deeper documentation is under `docs/dba_docs/`.
 
 ## Requirements
 
-Install the following:
+- Git
+- PHP 8.0 or later
+- PostgreSQL
+- PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
+- A PostgreSQL client such as pgAdmin or psql
+- Python 3 only if you are developing the semantic matching placeholder
 
-- **Git**
-- **PHP 8.0 or later**
-- **PostgreSQL**
-- **PHP PostgreSQL extensions:** pdo_pgsql and pgsql
-- A PostgreSQL client such as **pgAdmin** or **psql**
-
-TextBee and EmailJS are optional. They are only needed if you want the application to send SMS and email notifications about potential item matches and claim status updates.
-
-Although these integrations are optional, the system is designed to support both TextBee and EmailJS for SMS and email notifications. The core functionalities of the application will still work without them, but notification features that depend on these services will not be available until they are properly configured. You may also encounter some errors or warnings in console related to the missing configurations, but these should not affect the application's core functionality.
+TextBee and EmailJS are optional. They are only needed for SMS and email delivery. The application still stores in-app notifications and database-backed records without them.
 
 ## 1. Clone the repository
 
-~~~bash
+```bash
 git clone https://github.com/grp05-dba/grp05_lostandfound.git
 cd grp05_lostandfound
-~~~
+```
 
 ## 2. Create and initialize the database
 
-Start PostgreSQL and open **pgAdmin**. Connect to your PostgreSQL server, then create the project database.
+Start PostgreSQL and open pgAdmin. Connect to your server, create the project database, then open the Query Tool for that database.
 
-### 2.1 Create the project database
-
-1. In the Object Explorer, right-click **Databases**.
-2. Select **Create → Database**.
-3. Enter grp05_lostandfounddb as the database name.
-4. Click **Save**.
-
-Alternatively, execute:
-
-~~~sql
+```sql
 CREATE DATABASE grp05_lostandfounddb;
-~~~
+```
 
-### 2.2 Run the database scripts
+Run the SQL scripts from `sql/` in this order:
 
-After creating the database, select grp05_lostandfounddb in the Object Explorer and open **Query Tool**.
+1. `sql/grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
+2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, campus locations, and the first Super Administrator.
+3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin application roles and grants.
+4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
-Run the SQL scripts from the project's sql/ directory in this order:
+The role-creation script must be run by a PostgreSQL administrator. Replace both occurrences of `enter_your_password_here` with private passwords before running it. Do not use the PostgreSQL `postgres` superuser as an application connection.
 
-1. **sql/grp05_lostandfounddb_script.sql** — Creates the database tables and relationships.
-2. **sql/grp05_lostandfounddb_necessary_data_script.sql** — Inserts the categories required by the application.
-3. **sql/grp05_lostandfounddb_role_creation_sample_script.sql** — Creates the public and admin application roles and grants their permissions.
+The schema is a fresh development rewrite. It is not a migration from the older eight-table schema.
 
-The role-creation script must be executed by a PostgreSQL administrator. Before running it, replace both occurrences of enter_your_password_here with private passwords of your choice. Do not use the PostgreSQL postgres superuser as an application connection.
+### Bootstrap administrator
 
-### 2.3 Load optional demonstration data
+The required-data script inserts this account only when the `admins` table is empty:
 
-To populate the database with sample records, run:
+- Name: `Super Administrator`
+- Password: `ChangeMe123!`
 
-**sql/grp05_lostandfounddb_demo_data_script.sql**
+Change the password after the first login.
 
-Use a clean demo database. The script manages its own demo records, but it is not a substitute for a backup or migration procedure.
+### Optional demo data
+
+The demo script loads eight student accounts with password `Demo123!`, found items, lost reports, claims, evidence, and potential matches. It removes only its own demo-coded records before reloading. Match scores are illustrative, not generated by the semantic service. The demo script does not add image records.
+
+Use a disposable database for demonstrations and testing.
 
 ## 3. Configure PHP
 
-The application requires PHP's `pdo_pgsql` and `pgsql` extensions to communicate with PostgreSQL.
+Check that PHP is installed and the required extensions are active:
 
-### 3.1 Check your active PHP configuration
-
-Check that PHP is installed:
-
-~~~bash
+```bash
 php -v
-~~~
-
-Find the `php.ini` file used by your PHP installation:
-
-~~~bash
-php -m
-~~~
-
-Look for the **Loaded Configuration File** entry. Open that `php.ini` file using a text editor.
-
-~~~text
-pdo_pgsql
-pgsql
-~~~
-
-If either extension is missing, enable it in the php.ini used by your PHP installation, then run php -m again. To locate the active configuration file, run:
-
-~~~bash
 php --ini
-~~~
+php -m
+```
+
+Look for `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`. Enable any missing extension in the active `php.ini`, then check again.
 
 ## 4. Configure environment variables
 
-Create your local .env file from the provided example.
+Create the local environment file:
 
 **Linux/macOS:**
 
-~~~bash
+```bash
 cp .env.example .env
-~~~
+```
 
 **Windows PowerShell:**
 
-~~~powershell
+```powershell
 Copy-Item .env.example .env
-~~~
+```
 
-Open .env and enter the database credentials configured in the role-creation script:
+Set the database connection values. Use the passwords from the role-creation script:
 
-~~~ini
+```ini
 DB_HOST=localhost
 DB_PORT=5432
 DB_NAME=grp05_lostandfounddb
@@ -123,17 +98,15 @@ DB_PASSWORD=your_app_role_password
 # Public API database role
 DB_PUBLIC_USER=lostandfound_public
 DB_PUBLIC_PASSWORD=your_public_role_password
-~~~
+```
 
-The public API uses the restricted lostandfound_public role. The admin API uses the broader lostandfound_app application role. Keep both passwords private and use the same values configured in PostgreSQL.
+The public API uses the restricted `lostandfound_public` role. The admin API uses the broader `lostandfound_app` role. Keep both passwords private.
 
-### Optional: Enable notifications
+### Optional: notifications
 
-SMS and email notifications require provider credentials. Without them, the core application and database-backed workflows can still be used, but notifications will not be delivered.
+TextBee and EmailJS can be configured in the admin settings page after login, or through `.env`:
 
-To enable them, add your TextBee and EmailJS credentials to .env:
-
-~~~ini
+```ini
 TEXTBEE_API_KEY=your_textbee_api_key
 TEXTBEE_BASE_URL=https://api.textbee.dev
 
@@ -141,58 +114,92 @@ EMAILJS_BASE_URL=https://api.emailjs.com
 EMAILJS_SERVICE_ID=your_emailjs_service_id
 EMAILJS_TEMPLATE_ID=your_emailjs_template_id
 EMAILJS_PUBLIC_KEY=your_emailjs_public_key
-~~~
+```
 
-See [TextBee](https://textbee.dev/) and [EmailJS](https://www.emailjs.com/) for provider account setup and credentials.
+Database settings take precedence over `.env` values. API keys are masked in settings responses.
 
-If you don't want to set up TextBee and EmailJS yourself, you can message us privately to request our API keys and configuration details.
+See [TextBee](https://textbee.dev/) and [EmailJS](https://www.emailjs.com/) for provider setup.
 
-**Never commit your .env file or share real credentials publicly.** The repository's .gitignore excludes .env.
+**Never commit `.env` or share real credentials publicly.** The repository's `.gitignore` excludes `.env`.
+
+### Optional: semantic matching placeholder
+
+The semantic matcher is not implemented. The PHP client is a stub, and the Python skeleton is in `semantic_service/`. The existing rule-based matcher remains the fallback.
+
+To point the PHP client at a future service, add:
+
+```ini
+SEMANTIC_SERVICE_URL=http://localhost:8100
+```
+
+Leave it unset to keep the fallback only. See `semantic_service/README.md` for the request and response contract.
 
 ## 5. Run the application locally
 
-The project has separate public and admin interfaces. For local development, run them from the same repository in two separate PHP server instances.
+The project has separate public and admin interfaces. Run them in two terminals from the repository root.
 
-**Terminal 1 — Public interface and API:**
+**Terminal 1, public interface and API:**
 
-~~~bash
+```bash
 php -S 127.0.0.1:8000 -t public
-~~~
+```
 
-Open: http://127.0.0.1:8000/app.html
+Open `http://127.0.0.1:8000/app.html`.
 
-**Terminal 2 — Admin interface and API:**
+**Terminal 2, admin interface and API:**
 
-~~~bash
+```bash
 php -S 127.0.0.1:8001 -t admin
-~~~
+```
 
-Open: http://127.0.0.1:8001/app.html
+Open `http://127.0.0.1:8001/app.html`.
 
-Keep both server terminals running while using the application.
+Keep both terminals running. The two ports share PHP session storage for the same host, but student and admin sessions use separate namespaced keys.
 
-## 6. Deployment and access model
+## 6. Authentication and access model
 
-The intended deployment separates the two APIs:
+- Students register with a name, student number, contact details, password, and exactly one student ID image. Login accepts an email address or student number.
+- Students can create and view only their own lost reports and claims. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
+- Administrators log in with their name and password. Roles are `admin` and `super_admin`.
+- Administrator management and integration settings require `super_admin`.
+- The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
-- **Server A — Public API:** handles student/guest searches, lost reports and claims. It uses the restricted public database role.
-- **Server B — Admin API:** handles administrative item and claim management. It uses the broader admin application database role and is intended to be accessible only through the campus private network or equivalent network restrictions.
+The admin interface is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, but the project does not include CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 
-Both APIs remain in the same repository and project folder. The two local ports above simulate this arrangement; they do not create true network isolation because both servers run on the same computer.
+## 7. Deployment model
 
-PUP-SPOT does not include an Admin username/password login. Network restriction is the intended administrative access boundary. Anyone who can reach the admin server through the permitted network may potentially access its functions, so the admin server must not be exposed to the public internet.
+- **Server A, Public API:** student browsing, registration, lost reports, claims, images, and notifications. Uses the restricted public database role.
+- **Server B, Admin API:** item and report management, claim review, accounts, settings, and diagnostics. Uses the broader admin role and should be network-restricted.
 
-For more details, see [docs/architecture.md](docs/architecture.md), [docs/user-roles.md](docs/user-roles.md), and [docs/database.md](docs/database.md).
+Both APIs remain in the same repository. Running two local ports simulates the two-server arrangement but does not create true network isolation.
+
+## Documentation
+
+- [Project documentation](docs/dba_docs/README.md)
+- [Architecture](docs/dba_docs/architecture.md)
+- [Architecture PDF](docs/dba_docs/PUP_SPOT_Backend_Architecture.pdf)
+- [API reference](docs/dba_docs/api.md)
+- [Schema reference](docs/schema.md)
+- [Database reference](docs/dba_docs/database.md)
+- [User roles](docs/dba_docs/user-roles.md)
+- [Local setup](docs/dba_docs/setup.md)
+- [Design brief](docs/design-brief.md)
+- [ERD](docs/erd.pdf)
 
 ## Troubleshooting
 
 | Issue | What to check |
-|---|---|
-| php command not found | Install PHP or add its executable directory to your system's PATH. |
-| could not find driver | Enable the pdo_pgsql extension in the active PHP configuration. |
-| PostgreSQL connection failed | Confirm PostgreSQL is running and verify the database credentials in .env. |
-| Database does not exist | Create grp05_lostandfounddb before running the SQL scripts. |
-| Relation/table does not exist | Run the schema script against the correct database. |
-| Categories are missing | Run the necessary-data script after the schema script. |
-| API returns 404 | Confirm both PHP servers are running and that you are using the correct interface URL and API port. |
-| Notifications are not sent | Check the TextBee or EmailJS credentials in .env. |
+| --- | --- |
+| `php` command not found | Install PHP or add its executable directory to `PATH` |
+| `could not find driver` | Enable `pdo_pgsql` in the active PHP configuration |
+| PostgreSQL connection failed | Confirm PostgreSQL is running and verify the database values in `.env` |
+| Database does not exist | Create `grp05_lostandfounddb` before running the SQL scripts |
+| Relation or table does not exist | Run the current schema script against the correct database; older schemas are incompatible |
+| Categories or locations are missing | Run the necessary-data script after the schema |
+| Administrator login fails | Use the bootstrap account, then change the password after login |
+| Public route returns 401 | The route requires a student session; log in first |
+| Admin route returns 401 or 403 | Log in as an administrator; some routes require `super_admin` |
+| Student registration fails | Provide a unique student number, one valid ID image, and a contact method matching the preference |
+| Images fail to upload | Check PHP upload limits, the JPEG/PNG/WebP rule, the 5 MB limit, and `storage/` permissions |
+| Notifications are not sent | Check TextBee and EmailJS settings in the admin page or `.env` |
+| Semantic score is not used | The placeholder service returns HTTP 501; implement and test it first |

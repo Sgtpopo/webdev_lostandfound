@@ -3,8 +3,8 @@
 class SMSService {
     private TextBeeClient $textBeeClient;
 
-    public function __construct() {
-        $this->textBeeClient = new TextBeeClient();
+    public function __construct(?PDO $connection = null) {
+        $this->textBeeClient = new TextBeeClient($connection);
     }
 
     public function getGatewayStats(): array {

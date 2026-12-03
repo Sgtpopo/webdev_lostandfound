@@ -6,15 +6,28 @@ class ImageService {
     private array $imageTypes = [
         'items' => [
             'directory' => 'items',
-            'public_path' => '/api/public/items/images/'
+            'public_path' => '/api/public/items/images/',
+            'admin_path' => '/api/admin/items/images/'
         ],
         'lost-reports' => [
             'directory' => 'lost-reports',
-            'public_path' => '/api/public/lost-reports/images/'
+            'public_path' => '/api/public/lost-reports/images/',
+            'admin_path' => '/api/admin/lost-reports/images/'
         ],
         'claims' => [
             'directory' => 'claims',
-            'public_path' => '/api/admin/claims/images/'
+            'public_path' => '/api/public/claims/images/',
+            'admin_path' => '/api/admin/claims/images/'
+        ],
+        'student-id' => [
+            'directory' => 'student-id',
+            'public_path' => '/api/admin/student-ids/images/',
+            'admin_path' => '/api/admin/student-ids/images/'
+        ],
+        'claim-evidence' => [
+            'directory' => 'claim-evidence',
+            'public_path' => '/api/public/claims/evidence-images/',
+            'admin_path' => '/api/admin/claim-evidence/images/'
         ]
     ];
 
@@ -137,20 +150,21 @@ class ImageService {
         }
     }
 
-    public function attachImageUrls(string $entityType, array $records, string $idField): array {
+    public function attachImageUrls(string $entityType, array $records, string $idField, string $surface = 'admin'): array {
         foreach ($records as &$record) {
-            $record['images'] = $this->getImageUrls($entityType, (int) $record[$idField]);
+            $record['images'] = $this->getImageUrls($entityType, (int) $record[$idField], $surface);
         }
         unset($record);
 
         return $records;
     }
 
-    public function getImageUrls(string $entityType, int $entityId): array {
+    public function getImageUrls(string $entityType, int $entityId, string $surface = 'admin'): array {
         $imageRecords = $this->imageRepository->getForEntity($entityType, $entityId);
+        $pathKey = $surface === 'public' ? 'public_path' : 'admin_path';
 
         foreach ($imageRecords as &$imageRecord) {
-            $imageRecord['url'] = $this->imageTypes[$entityType]['public_path'] . $imageRecord['image_id'];
+            $imageRecord['url'] = $this->imageTypes[$entityType][$pathKey] . $imageRecord['image_id'];
             unset($imageRecord['storage_key']);
         }
         unset($imageRecord);
@@ -189,6 +203,19 @@ class ImageService {
 
         $image['file_path'] = $filePath;
         return $image;
+    }
+
+    public function getImageFileByStorageKey(string $storageKey, string $mimeType): array|false {
+        $filePath = $this->getStoragePath($storageKey);
+        if (!$filePath || !is_file($filePath)) {
+            return false;
+        }
+
+        return [
+            'storage_key' => $storageKey,
+            'mime_type' => $mimeType,
+            'file_path' => $filePath
+        ];
     }
 
     private function getStorageDirectory(string $entityType): string {

@@ -1,43 +1,61 @@
-# Repository review — November 5, 2026
+# Repository review December 2, 2026
 
-Source baseline: `main` revision `9a803d2`. This review summarizes the current repository structure and identifies limitations that should remain visible in project documentation.
+Source baseline: current working tree. This review summarizes the backend structure and identifies limitations that should remain visible in project documentation.
 
-## Changes since the October 31 documentation baseline
+## Current structure
 
-The current main branch has advanced from the earlier retrieval-only API. The public/admin entry points now load separate interfaces and controllers. The source includes report and claim submission/tracking, item creation and updates, report/claim updates, image uploads and retrieval, potential-match generation and removal, and TextBee/EmailJS notification services. The schema has expanded from five tables to eight, adding similarity scores and three image-metadata tables.
+The repository now contains a fresh sixteen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The public and admin entry points use separate database connections. The source includes student and administrator authentication, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
 
-The root README now documents separate local servers:
+The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and separate local servers:
 
 - Public: `php -S 127.0.0.1:8000 -t public`
 - Admin: `php -S 127.0.0.1:8001 -t admin`
 
 ## Important implementation findings
 
+### Authentication and sessions
+
+`SessionUtils` uses PHP native sessions with separate student and admin keys. Students authenticate with an email address or student number. Administrators authenticate with a name and password. The admin controller requires an admin session for every route except login and logout. Super Admin routes protect administrator management and settings.
+
+The self-profile route prevents role changes. Administrator name uniqueness is enforced in `AdminService`, not by a database constraint. The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
+
 ### Public database connection
 
-`src/db/db.php` defines `getAdminConnection()` and `getPublicConnection()`. However, both `public/index.php` and `admin/index.php` currently call `getAdminConnection()`. The public DB credentials in `.env.example` are not used by the public entry point. This should be corrected and verified before describing the application as enforcing separate public/admin database permissions.
+`public/index.php` calls `getPublicConnection()` and uses `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`. `admin/index.php` calls `getAdminConnection()` and uses `DB_USER` and `DB_PASSWORD`. The role script grants the public role access to shared data and public submission tables, with no admin table access.
 
-### Admin access
+### Ownership and image access
 
-The admin page and API are separated by document root and port, but the reviewed entry point/controllers do not show a login or session authorization layer. The separate admin URL is not authentication. Keep the admin server restricted to localhost or a trusted network until access control is implemented.
+Lost-report lookup, cancellation, matches, claims, and claim images are checked against the signed-in student. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API. Admin routes can read all image types.
+
+### Claim evidence
+
+`ClaimEvidenceService` defines six ownership questions. Answers are stored one row per question with a unique claim and question pair. Photo proof uses question ID 6 and `claim_evidence_images`. Claim creation, evidence, images, and the claim row are saved in one transaction.
 
 ### Potential matches and notifications
 
-PotentialMatchService generates candidates and stores scores at or above its 60-point threshold. The public API can list matches by report code and remove a match by report code plus match ID. Notification calls are made through TextBee/EmailJS services based on contact preference, but actual delivery requires working provider configuration and runtime testing.
+`PotentialMatchService` generates candidates at or above its 60-point threshold. The score weights are title 35%, description 25%, category 15%, location 15%, and date 10%, with missing fields excluded and the remaining weights normalized. `potential_matches.semantic_score` stores the final score.
 
-The demo SQL script inserts sample potential matches directly with illustrative scores. These rows should not be presented as results calculated by the matching service.
+In-app notifications are created for account creation, lost-report creation and cancellation, claim submission and status changes, and potential matches. Email and SMS use the student's contact preference. Actual delivery requires working TextBee or EmailJS configuration.
+
+The demo SQL script inserts sample potential matches directly with illustrative scores. These rows are not results calculated by the matching service.
+
+### Semantic matching placeholder
+
+`src/integrations/semanticMatchClient.php` calls `POST /score` only when `SEMANTIC_SERVICE_URL` is configured. It falls back to the rule-based score when the service is unavailable or returns invalid data. `semantic_service/main.py` returns HTTP 501 for scoring and is a skeleton, not a working matcher.
 
 ### Image uploads
 
-ImageService accepts JPEG, PNG and WebP uploads, limits each image to 5 MB and limits a record to five images. Image bytes are stored in `storage/`; the database stores metadata and storage keys. Backups must include both the database and corresponding storage files.
+`ImageService` accepts JPEG, PNG, and WebP uploads, limits each image to 5 MB, and limits a record to five images. Registration and student ID replacement require exactly one image. Image bytes are stored in `storage/`; the database stores metadata and storage keys. Backups must include both the database and the storage files.
 
 ## Remaining items to verify or improve
 
-- Switch the public entry point to the intended public database connection and verify least-privilege grants.
-- Add and test an authentication/authorization boundary for admin routes before network exposure.
-- Run end-to-end tests for report/claim submission, cancellation, item/report updates, image lifecycle, match refresh/removal and notification behavior.
-- Verify TextBee and EmailJS delivery using approved test credentials and record provider responses.
-- Confirm filesystem permissions, backup/restore procedures and cleanup behavior for image files.
-- Keep the SQL schema, API reference and frontend request behavior synchronized as features change.
+- Run the schema, required data, role, and demo scripts against PostgreSQL and test the main student and admin workflows end to end.
+- Verify the public role grants by exercising every public endpoint with `lostandfound_public`.
+- Verify TextBee and EmailJS delivery with approved test credentials and record provider responses.
+- Test session behavior across ports 8000 and 8001 with browser cookies and API clients.
+- Confirm filesystem permissions, backup and restore procedures, and cleanup behavior for image files.
+- Add CSRF protection, rate limiting, password reset, email verification, and session hardening before any production use.
+- Implement and test the semantic matching service before describing it as complete.
+- Keep the SQL schema, API reference, frontend requests, and documentation synchronized as features change.
 
-This review is based on source inspection, not a fresh runtime test. It does not certify production readiness or course/activity completion.
+This review is based on source inspection and PHP syntax checks, not a fresh full runtime test. It does not certify production readiness or course activity completion.

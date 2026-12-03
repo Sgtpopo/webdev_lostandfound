@@ -1,17 +1,32 @@
 <?php
 
 class EmailJSClient {
-    private function request(string $method, string $endpoint, ?array $postData = null): array {
-        $env = parse_ini_file(__DIR__ . '/../../.env');
+    private IntegrationConfig $config;
 
-        $baseUrl = $env['EMAILJS_BASE_URL'];
+    public function __construct(?PDO $connection = null) {
+        $this->config = new IntegrationConfig($connection);
+    }
+
+    private function request(string $method, string $endpoint, ?array $postData = null): array {
+        $baseUrl = $this->config->get('emailjs_base_url', 'EMAILJS_BASE_URL');
+        $serviceId = $this->config->get('emailjs_service_id', 'EMAILJS_SERVICE_ID');
+        $templateId = $this->config->get('emailjs_template_id', 'EMAILJS_TEMPLATE_ID');
+        $publicKey = $this->config->get('emailjs_public_key', 'EMAILJS_PUBLIC_KEY');
+
+        if (!$baseUrl || !$serviceId || !$templateId || !$publicKey) {
+            return [
+                'success' => false,
+                'status' => 0,
+                'message' => 'EmailJS is not configured.'
+            ];
+        }
 
         $ch = curl_init($baseUrl . $endpoint);
 
         $data = [
-            'service_id' => $env['EMAILJS_SERVICE_ID'],
-            'template_id' => $env['EMAILJS_TEMPLATE_ID'],
-            'user_id' => $env['EMAILJS_PUBLIC_KEY'],
+            'service_id' => $serviceId,
+            'template_id' => $templateId,
+            'user_id' => $publicKey,
         ];
 
         if ($postData) {

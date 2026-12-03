@@ -11,13 +11,24 @@ class ImageRepository {
         ],
         'lost-reports' => [
             'table' => 'lost_report_images',
-            'id' => 'report_image_id',
+            'id' => 'lost_report_image_id',
             'foreign_key' => 'report_id'
         ],
         'claims' => [
             'table' => 'claim_images',
             'id' => 'claim_image_id',
             'foreign_key' => 'claim_id'
+        ],
+        'student-id' => [
+            'table' => 'student_id_images',
+            'id' => 'student_id_image_id',
+            'foreign_key' => 'user_id',
+            'conflict_column' => 'user_id'
+        ],
+        'claim-evidence' => [
+            'table' => 'claim_evidence_images',
+            'id' => 'ev_image_id',
+            'foreign_key' => 'evidence_id'
         ]
     ];
 
@@ -27,10 +38,17 @@ class ImageRepository {
 
     public function create(string $entityType, int $entityId, string $storageKey, string $mimeType): bool {
         $imageTable = $this->imageTables[$entityType];
-        $stmt = $this->connection->prepare(
-            "INSERT INTO {$imageTable['table']} ({$imageTable['foreign_key']}, storage_key, mime_type)
-            VALUES (:entityId, :storageKey, :mimeType)"
-        );
+        $sql = "INSERT INTO {$imageTable['table']} ({$imageTable['foreign_key']}, storage_key, mime_type)
+            VALUES (:entityId, :storageKey, :mimeType)";
+
+        if (isset($imageTable['conflict_column'])) {
+            $sql .= " ON CONFLICT ({$imageTable['conflict_column']})
+                DO UPDATE SET storage_key = EXCLUDED.storage_key,
+                    mime_type = EXCLUDED.mime_type,
+                    created_at = CURRENT_TIMESTAMP";
+        }
+
+        $stmt = $this->connection->prepare($sql);
 
         return $stmt->execute([
             'entityId' => $entityId,

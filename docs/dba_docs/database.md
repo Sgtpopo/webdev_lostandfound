@@ -1,79 +1,119 @@
 # Database reference
 
-Authoritative schema: [sql/grp05_lostandfounddb_script.sql](../sql/grp05_lostandfounddb_script.sql). The application database is grp05_lostandfounddb and uses PostgreSQL.
+Authoritative schema: [sql/grp05_lostandfounddb_script.sql](../../sql/grp05_lostandfounddb_script.sql). The application database is `grp05_lostandfounddb` on PostgreSQL.
+
+This schema is a fresh development rewrite. There is no migration script for the previous eight-table version. Create a new database, run the schema script, then load the required data.
 
 ## Tables
 
 | Table | Purpose and key fields |
 | --- | --- |
-| categories | category_id SERIAL PRIMARY KEY, name VARCHAR(100) NOT NULL |
-| items | item_id primary key; nullable category FK; title, description, found location/date/time and status |
-| lost_reports | report_id primary key; unique required report_code; category FK; lost-item details; reporter/contact details; contact preference, status and creation timestamp |
-| claims | claim_id primary key; unique required claim_code; item FK; claimant/contact details; contact preference, status and creation timestamp |
-| potential_matches | match_id primary key; report and item FKs; required similarity score from 0 to 100; creation timestamp |
-| item_images | item_image_id primary key; required item FK, storage key, MIME type and timestamp |
-| lost_report_images | report_image_id primary key; required report FK, storage key, MIME type and timestamp |
-| claim_images | claim_image_id primary key; required claim FK, storage key, MIME type and timestamp |
+| `categories` | `category_id` primary key; unique item and report category name |
+| `locations` | `location_id` primary key; unique campus location name |
+| `users` | Student accounts; unique `student_number`; name, optional email and phone, contact preference, password hash, creation timestamp |
+| `admins` | Administrator accounts; `admin_id` primary key; name, password hash, role (`admin` or `super_admin`) |
+| `student_id_images` | One student ID image per user; unique `user_id` FK; storage key and MIME type |
+| `items` | Found items; category and location FKs; title, description, date/time found, status, logging admin, submitted-by text |
+| `lost_reports` | Student lost reports; required `user_id`; category and location FKs; unique report code; lost-item details and status |
+| `claims` | Student claims; required `user_id`; item FK; unique claim code; status, reviewing admin, review timestamp |
+| `claim_evidence` | Ownership answers; claim FK, question ID 1 through 6, optional answer; unique per claim and question |
+| `claim_evidence_images` | Photo proof for question 6; evidence FK, storage key, MIME type |
+| `potential_matches` | Report and item FKs; final `semantic_score` from 0 to 100; unique per report and item |
+| `item_images` | Found-item images; item FK, storage key, MIME type |
+| `lost_report_images` | Lost-report images; report FK, storage key, MIME type |
+| `claim_images` | General claim images; claim FK, storage key, MIME type |
+| `settings` | Integration settings; unique key, value, updating admin, update timestamp |
+| `notifications` | In-app student notifications; user FK, description, creation timestamp, `unread` or `read` status |
 
 ## Important columns and constraints
 
-- Items default to unclaimed; allowed values are unclaimed, claimed and archived.
-- Lost reports default to active; allowed values are active, resolved and cancelled.
-- Claims default to pending; allowed values are pending, approved and rejected.
-- Lost reports and claims have a contact_preference default of email, restricted to email or sms.
-- Each report and claim must provide at least one contact channel: email or phone number. The schema does not require both.
-- Potential-match similarity scores must be between 0 and 100 inclusive.
-- Primary keys use PostgreSQL SERIAL sequences. The schema does not define a unique constraint for a report/item potential-match pair.
-- Image metadata requires a storage key and MIME type. The database does not store image bytes.
+- `users.student_number` is unique and required. `users.email` is not unique in the schema, but `UserService` rejects duplicate email addresses. A user must have an email address or a phone number.
+- `users.default_contact_pref` is `email` or `sms` and defaults to `email`.
+- `admins.name` is not unique in the schema, but `AdminService` enforces unique names at the application level. Administrator roles are `admin` and `super_admin`.
+- `items.status` is `unclaimed`, `claimed`, or `archived` and defaults to `unclaimed`.
+- `items.logged_by` references the administrator who recorded the item. `items.submitted_by` is free text for the person or student who handed it in.
+- `lost_reports.status` is `active`, `resolved`, or `cancelled` and defaults to `active`.
+- `claims.status` is `pending`, `approved`, or `rejected` and defaults to `pending`. `reviewed_by` and `reviewed_at` are set when the claim leaves `pending`.
+- `claim_evidence.question_id` is limited to 1 through 6. The labels live in `ClaimEvidenceService`, not in a lookup table.
+- `claim_evidence` has `UNIQUE (claim_id, question_id)`, so a student can answer each question once per claim.
+- `potential_matches.semantic_score` is a `NUMERIC(5, 2)` from 0 to 100. It stores the final score from the semantic client or the rule-based fallback.
+- `potential_matches` has `UNIQUE (report_id, item_id)`. Repeated matching updates the existing pair instead of adding a duplicate.
+- `student_id_images.user_id` is unique, so each student has one current ID image. Replacing it updates the existing row and removes the old file.
+- `settings.settings_key` is unique. Secret values are masked in settings API responses.
 
 ## Relationships and deletion
 
 | Foreign key | Target | On target deletion |
 | --- | --- | --- |
-| items.category_id | categories.category_id | SET NULL |
-| lost_reports.category_id | categories.category_id | SET NULL |
-| claims.item_id | items.item_id | CASCADE |
-| potential_matches.report_id | lost_reports.report_id | CASCADE |
-| potential_matches.item_id | items.item_id | CASCADE |
-| item_images.item_id | items.item_id | CASCADE |
-| lost_report_images.report_id | lost_reports.report_id | CASCADE |
-| claim_images.claim_id | claims.claim_id | CASCADE |
+| `student_id_images.user_id` | `users.user_id` | CASCADE |
+| `items.category_id` | `categories.category_id` | SET NULL |
+| `items.location_id` | `locations.location_id` | SET NULL |
+| `items.logged_by` | `admins.admin_id` | SET NULL |
+| `lost_reports.user_id` | `users.user_id` | CASCADE |
+| `lost_reports.category_id` | `categories.category_id` | SET NULL |
+| `lost_reports.location_id` | `locations.location_id` | SET NULL |
+| `claims.user_id` | `users.user_id` | CASCADE |
+| `claims.item_id` | `items.item_id` | CASCADE |
+| `claims.reviewed_by` | `admins.admin_id` | SET NULL |
+| `claim_evidence.claim_id` | `claims.claim_id` | CASCADE |
+| `claim_evidence_images.evidence_id` | `claim_evidence.evidence_id` | CASCADE |
+| `potential_matches.report_id` | `lost_reports.lost_report_id` | CASCADE |
+| `potential_matches.item_id` | `items.item_id` | CASCADE |
+| `item_images.item_id` | `items.item_id` | CASCADE |
+| `lost_report_images.report_id` | `lost_reports.lost_report_id` | CASCADE |
+| `claim_images.claim_id` | `claims.claim_id` | CASCADE |
+| `settings.updated_by` | `admins.admin_id` | SET NULL |
+| `notifications.user_id` | `users.user_id` | CASCADE |
 
-A category can be associated with multiple items and reports. An item can have multiple claims and images. A report can have multiple potential matches and images. Deleting a parent item/report/claim cascades to related rows listed above; category deletion sets the item/report category reference to NULL.
+Deleting a category or location sets the related item and report references to `NULL`. Deleting a user removes their reports, claims, notifications, and student ID metadata. Deleting an item removes its claims, images, and potential matches. Files in `storage/` are not deleted by database cascades; application services remove files for explicit image deletion and failed transactions.
+
+## Indexes
+
+The schema adds lookup indexes on common filters and joins:
+
+- `items(category_id)`, `items(location_id)`, `items(status)`
+- `lost_reports(user_id)`, `lost_reports(status)`
+- `claims(user_id)`, `claims(status)`
+- `claim_evidence(claim_id)`
+- `notifications(user_id)`, `notifications(status)`
+
+Foreign keys and unique constraints provide the remaining relationship checks.
 
 ## Database roles and application connections
 
-PUP-SPOT uses separate PostgreSQL application roles for the two interfaces:
-
 | Application interface | Environment variables | Sample role | Access level |
 | --- | --- | --- | --- |
-| Public API | DB_PUBLIC_USER, DB_PUBLIC_PASSWORD | lostandfound_public | Restricted to database operations needed by public workflows |
-| Admin API | DB_USER, DB_PASSWORD | lostandfound_app | Broader privileges for administrative workflows |
+| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, student ID image metadata, report status, notification status, and match score; deletes potential matches |
+| Admin API | `DB_USER`, `DB_PASSWORD` | `lostandfound_app` | Full application table and sequence access for administrative workflows |
 
-The public connection is used by the public API, while the admin connection is used by the admin API. The application should use these dedicated roles rather than the PostgreSQL postgres superuser. The SQL role-creation sample defines the roles and grants; replace its placeholder passwords before running it as a PostgreSQL administrator. Keep the tested grants unchanged unless application requirements change.
+The public role has no access to `admins` or `settings` writes. It can read `settings`, but the public application does not expose settings routes. The admin role is broader because it manages accounts, settings, items, reports, and claims. Use the sample role script as a starting point and replace both placeholder passwords before running it as a PostgreSQL administrator. The script grants `CONNECT` on the database it is run against, so it does not hardcode a database name.
 
-Database roles separate database privileges, but they do not identify individual students or staff members. PUP-SPOT does not implement an Admin login. Administrative access is intended to be restricted at the network/deployment level; see [user roles](user-roles.md).
+Application sessions identify individual students and administrators. Database roles alone do not provide per-record authorization; the services enforce report, claim, and image ownership.
 
 ## Initialization scripts
 
-Run scripts in the order described in the [root README](../README.md):
+Run these scripts in order:
 
-1. grp05_lostandfounddb_script.sql creates the eight tables.
-2. grp05_lostandfounddb_necessary_data_script.sql inserts required categories.
-3. grp05_lostandfounddb_role_creation_sample_script.sql creates/grants the application roles; replace placeholder passwords before running as a PostgreSQL administrator.
-4. grp05_lostandfounddb_demo_data_script.sql optionally loads demonstration records.
+1. `grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
+2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, and the first Super Administrator.
+3. `grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
+4. `grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
-The demo script uses a transaction and removes only its own demo-coded records before recreating them. It also inserts example potential matches with illustrative scores. These are demonstration rows, not generated matching results. It does not insert image rows.
+The required-data script bootstraps this administrator:
 
-The schema script creates tables only. It does not create the database itself. There is no migration framework documented in the repository; changes to this schema should be coordinated and reflected in the SQL and application together.
+- Name: `Super Administrator`
+- Password: `ChangeMe123!`
+
+Change that password after the first login. The administrator is inserted only when the `admins` table is empty.
+
+The demo script loads eight students with password `Demo123!`, found items, lost reports, claims, evidence, and potential matches. It removes only records with its own `DEMO-` or `[DEMO]` markers before reloading. Match scores in the demo script are illustrative and were not produced by the matching service. The demo script does not add image records.
+
+The schema script creates tables only. It does not create the database itself. There is no migration framework documented in the repository; changes to the schema should be applied by recreating the development database and updating the application together.
 
 ## Image storage relationship
 
-Image metadata is stored in the three image tables. The associated file is stored under the matching folder in storage/; storage_key identifies the relative file and mime_type determines the response content type. A database image row without its corresponding file cannot be served. Keep uploaded files and database records consistent when backing up or restoring the application.
+Image metadata is stored in five tables: `student_id_images`, `item_images`, `lost_report_images`, `claim_images`, and `claim_evidence_images`. The matching file is stored under `storage/` using the folder selected by `ImageService`. `storage_key` identifies the relative path and `mime_type` determines the response content type. A database row without its file cannot be served. Backups must include both the database and the storage folder.
 
-## Implementation considerations
+## Matching data
 
-- Database permissions are assigned by the role-creation SQL script and enforced when the application connects with the corresponding role.
-- Potential matches do not have a schema-level unique pair constraint. Do not assume duplicate prevention is guaranteed by the database.
-- Image rows use cascading foreign keys, but filesystem cleanup is handled by application code rather than database constraints.
-- Do not use demonstration SQL as a production backup or as a substitute for a migration/restore procedure.
+`PotentialMatchService` writes the final score to `potential_matches.semantic_score`. The current fallback uses title, description, category, location, and date with a threshold of 60. The semantic client is a placeholder; when `SEMANTIC_SERVICE_URL` is unset or unavailable, the fallback score is stored. See [architecture](architecture.md) for the score weights and semantic contract.

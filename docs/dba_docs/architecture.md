@@ -1,90 +1,153 @@
 # System architecture
 
-PUP-SPOT uses native PHP, PostgreSQL and browser-side HTML/CSS/JavaScript. It does not use a PHP application framework.
+PUP-SPOT is a native PHP and PostgreSQL application with two HTTP entry points: a student-facing public API and an administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/` and `admin/`.
 
 ## High-level structure
 
 ~~~text
 Browser
-  |-- Public UI: public/app.html + public/js/app.js + public/css/
+  |-- Public UI: public/app.html + public/js + public/css
   |       |-- public/index.php
   |       |-- PublicController
-  |       |-- Public database connection (restricted role)
+  |       |-- public database role (lostandfound_public)
   |
-  |-- Admin UI: admin/app.html + admin/js/admin.js + admin/css/
+  |-- Admin UI: admin/app.html + admin/js + admin/css
           |-- admin/index.php
           |-- AdminController
-          |-- Admin database connection (broader application role)
+          |-- admin database role (lostandfound_app)
 
 Controllers -> Services -> Repositories -> PostgreSQL
                     |             |
-                    |             +-> Image metadata
-                    +-> TextBee / EmailJS integrations
+                    |             +-> image metadata
                     +-> ImageService -> storage/
+                    +-> TextBee / EmailJS clients
+                    +-> SemanticMatchClient -> optional Python service
 ~~~
 
-The public and admin APIs are separate entry points. The public API connects using the public database credentials; the admin API connects using the admin application credentials. Each interface has its own document root and API routes.
-
-## Deployment model
-
-The intended deployment uses two server roles:
-
-- **Server A — Public API:** serves the student/guest interface and public API operations. It uses the restricted public database role.
-- **Server B — Admin API:** serves the Campus Marshal/Admin interface and administrative API operations. It uses the broader admin application database role and is intended to be reachable only through the campus private network or equivalent network restrictions.
-
-The public and admin code remain in the same repository and project folder. They are separate deployment entry points, not separate repositories.
-
-For local development and demonstrations, both interfaces can be started from the same project folder using separate PHP server instances and ports:
-
-- Public: 127.0.0.1:8000, document root public
-- Admin: 127.0.0.1:8001, document root admin
-
-This is a local simulation of the two-server deployment model. Running two ports on one machine does not create true network isolation or an air gap.
+The public and admin APIs are separate entry points. Each opens a PDO connection with its own database credentials. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
 
 ## Main folders
 
 | Path | Responsibility |
 | --- | --- |
-| public/ | Public-facing page, styles, JavaScript and public API entry point |
-| admin/ | Admin-facing page, styles, JavaScript and admin API entry point |
-| src/controllers/ | Match HTTP methods/paths, call services and return JSON or image responses |
-| src/services/ | Business rules for items, reports, claims, categories, search, matching, images and notifications |
-| src/repositories/ | PDO queries and database persistence |
-| src/entities/ | Item, lost-report and claim data objects |
-| src/db/ | Read local INI-style environment configuration and create PDO connections |
-| src/integrations/ | TextBee and EmailJS HTTP clients |
-| src/utils/ | Request parsing and shared validation/response helpers |
-| sql/ | Schema, necessary category data, sample role script and demonstration data |
-| storage/ | Uploaded item, lost-report and claim image files |
-| docs/ | Maintained project documentation |
+| `public/` | Student-facing page and public API entry point |
+| `admin/` | Administrative page and admin API entry point |
+| `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
+| `src/services/` | Account, item, report, claim, evidence, image, settings, notification, and matching logic |
+| `src/repositories/` | PDO queries for every table and lookup |
+| `src/entities/` | User, Admin, Item, LostReport, Claim, and ClaimEvidence value objects |
+| `src/db/` | Reads `.env` and creates the public and admin PDO connections |
+| `src/integrations/` | TextBee, EmailJS, and semantic matching clients |
+| `src/utils/` | Request parsing, session helpers, integration configuration, and response helpers |
+| `sql/` | Schema, required data, role grants, and demonstration data |
+| `storage/` | Uploaded image files grouped by image type |
+| `semantic_service/` | Python placeholder for the future semantic matcher |
+| `docs/` | Design brief, ERD, project documentation, and architecture PDF |
+
+## Entry points and authentication
+
+`public/index.php` loads the public controller stack and uses `Connection::getPublicConnection()`. `admin/index.php` loads the admin stack and uses `Connection::getAdminConnection()`. Both load the shared service, repository, entity, integration, and utility files.
+
+Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
+
+- Students register with a student number, name, contact details, password, and exactly one student ID image. Login accepts an email address or student number. Passwords use `password_hash()` and `password_verify()`.
+- Administrators log in with their name and password. Admin accounts have the role `admin` or `super_admin`.
+- Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
+- `SessionUtils::requireUser()` protects student routes. `SessionUtils::requireAdmin()` protects the admin controller by default. `super_admin` is required for administrator management and settings.
+- Public and admin APIs can run on different ports but share the same PHP session storage for the same host. The namespaced keys prevent a student login from being treated as an admin login, or the reverse.
+
+The admin self-profile route cannot change the account role. The last `super_admin` cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
 ## Request lifecycle
 
-1. The browser loads the public or admin HTML page and its local JavaScript/CSS.
-2. JavaScript sends requests to the corresponding API base path and server/port.
-3. The matching PHP entry point loads the required source files and opens a PostgreSQL PDO connection using the role assigned to that interface.
-4. The controller matches the HTTP method and URL path, parses request data and delegates work to a service.
-5. Services validate input, coordinate repository operations, image storage, matching and notification calls.
-6. Repositories execute prepared SQL statements. Services return results which the controller encodes as JSON. Image endpoints stream files using the MIME type recorded in the database.
+1. A browser loads the relevant HTML page and sends an API request to the matching port and base path.
+2. The PHP entry point loads dependencies and opens a PostgreSQL PDO connection using that interface's role.
+3. The controller strips query parameters from the route path and checks session authorization for protected routes.
+4. Request data is read as JSON or multipart form data. Uploaded files are passed to the relevant service.
+5. The service validates fields and references, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
+6. Repositories execute prepared SQL. The controller encodes the result as JSON or streams an image with its stored MIME type.
 
-The database role used by an API limits the database operations available to that interface. The application does not connect using the PostgreSQL postgres superuser.
+Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only. Admin image routes can read all image types.
 
-## Data and image handling
+## Database model
 
-The database stores item, report and claim details, potential-match scores and image metadata. Actual image bytes are stored under storage/items/, storage/lost-reports/ and storage/claims/. Database rows keep storage keys and MIME types; API responses expose image URLs rather than filesystem paths.
+The schema has sixteen tables:
 
-ImageService verifies uploaded files, restricts formats to JPEG/PNG/WebP, applies size/count limits and coordinates file operations with database transactions. Storage directories must be writable by the PHP process and must not be exposed as arbitrary user-controlled paths.
+- Accounts: `users`, `admins`, `student_id_images`
+- Lost and found records: `items`, `lost_reports`, `claims`, `claim_evidence`, `claim_evidence_images`
+- Matching and images: `potential_matches`, `item_images`, `lost_report_images`, `claim_images`
+- Configuration and messaging: `settings`, `notifications`
+- Lookups: `categories`, `locations`
 
-## Matching and notifications
+Found items reference one category and one location. `items.logged_by` records the administrator who logged the item; `items.submitted_by` records the student or person who handed it in. Lost reports and claims require a `user_id`, so they can only be created by an authenticated student. Claims reference the item being claimed and store the reviewing administrator and review timestamp. Claim evidence answers use application-defined question IDs 1 through 6, with a unique answer per claim and question.
 
-PotentialMatchService compares newly created or relevantly updated items/reports against eligible records. It stores matches meeting the service threshold (60 or higher). When a new found item matches an active report, the service can notify the reporter through the contact method selected on the report. Notification delivery is external and depends on TextBee/EmailJS configuration.
+Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status.
 
-The demonstration SQL script inserts illustrative potential-match rows directly. Those pre-seeded records are not evidence that the matching algorithm ran or that notifications were delivered.
+## Image handling
 
-## Administrative access and security
+`ImageService` validates and stores uploads and `ImageRepository` maps image types to their tables. Image types are:
 
-PUP-SPOT does not provide an Admin username/password login or individual account-based authorization. The intended security boundary for administrative functions is network isolation/restriction: the admin server should be accessible only through the campus private network or an equivalent trusted network boundary.
+| Type | Table | Storage folder | Access |
+| --- | --- | --- | --- |
+| `items` | `item_images` | `storage/items/` | Public |
+| `lost-reports` | `lost_report_images` | `storage/lost-reports/` | Owner student, admin |
+| `claims` | `claim_images` | `storage/claims/` | Owner student, admin |
+| `claim-evidence` | `claim_evidence_images` | `storage/claim-evidence/` | Owner student, admin |
+| `student-id` | `student_id_images` | `storage/student-id/` | Admin only |
 
-This design has a known limitation: a person who can reach the admin server through the permitted network may potentially access administrative functions. This is accepted for the current course project and should not be treated as a complete production security model. Keep the admin server off the public internet.
+Uploads must be JPEG, PNG, or WebP, at most 5 MB each, and at most five images per record. Registration and student ID replacement require exactly one image. Database rows store the relative storage key and MIME type; API responses expose image URLs instead of filesystem paths. Database transactions are paired with file cleanup when a save fails.
 
-See [user roles](user-roles.md) for the access model, [setup](setup.md) for local configuration, and [database reference](database.md) for tables and database roles.
+## Claim evidence
+
+Claim answers are stored in `claim_evidence`, one row per question. The questions are defined in `ClaimEvidenceService::QUESTIONS`:
+
+1. Describe the item.
+2. Describe its physical characteristics.
+3. What was inside the item?
+4. List any unique identifiers.
+5. Do you have a receipt or other document? Describe it.
+6. Photo proof.
+
+A claim must include at least one text answer or a photo. Photo proof uses question ID 6 and stores files through `claim_evidence_images`. Claim creation, evidence, images, and the claim row are written in one transaction.
+
+## Matching and the semantic service boundary
+
+The existing matching service remains the working fallback. It compares an active lost report with eligible unclaimed items using normalized weights:
+
+- Title: 35%
+- Description: 25%
+- Category: 15%
+- Location: 15%
+- Date: 10%
+
+Fields that are missing on either side are excluded and the remaining weights are normalized. Pairs scoring 60 or higher are stored. Item creation checks active reports; lost-report creation checks eligible items. Updating matching fields refreshes stored matches. Marking an item claimed or archiving it removes its matches; cancelling or resolving a report removes its matches.
+
+The semantic matcher is intentionally not implemented in this round. `src/integrations/semanticMatchClient.php` is a placeholder client. When `SEMANTIC_SERVICE_URL` is configured, it posts the report and item fields to `POST /score` and expects `{ "score": 0-100 }`. On a missing service, timeout, or invalid response it returns `null`, and `PotentialMatchService` falls back to the rule-based score. The Python skeleton in `semantic_service/main.py` exposes `/health` and `/score` but returns HTTP 501 until the matching logic is built.
+
+`potential_matches.semantic_score` holds the final score, regardless of which path produced it. The system does not store separate heuristic and semantic columns.
+
+## Notifications and integration settings
+
+In-app notifications are written for account creation, lost-report creation and cancellation, claim submission, claim approval or rejection, and new potential matches. Email and SMS notifications continue to use the student's `default_contact_pref` (`email` or `sms`) and the matching contact detail.
+
+TextBee and EmailJS clients read settings from the database first and fall back to `.env`. The supported setting keys are:
+
+- `textbee_api_key`
+- `textbee_base_url`
+- `emailjs_base_url`
+- `emailjs_service_id`
+- `emailjs_template_id`
+- `emailjs_public_key`
+
+API key values are masked in settings responses. The database setting takes precedence over the environment value. `SEMANTIC_SERVICE_URL` is read from `.env` only because it is not part of the editable settings set.
+
+## Security boundaries and known limits
+
+- Administrative routes require an admin session and role checks. Network restriction of the admin server is still recommended.
+- Student ownership checks protect lost reports, claims, and their private images.
+- The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
+- The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+- Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.
+- The semantic service is a placeholder. Do not describe it as complete until `semantic_service/main.py` implements scoring and the PHP contract is tested.
+
+See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details. A printable version is available as [PUP_SPOT_Backend_Architecture.pdf](PUP_SPOT_Backend_Architecture.pdf).

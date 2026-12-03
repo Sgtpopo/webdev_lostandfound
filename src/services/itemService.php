@@ -4,6 +4,7 @@ class ItemService {
     private PDO $connection;
     private ItemRepository $itemRepository;
     private CategoryRepository $categoryRepository;
+    private LocationRepository $locationRepository;
 
     private PotentialMatchService $potentialMatchService;
     private ImageService $imageService;
@@ -12,6 +13,7 @@ class ItemService {
         $this->connection = $connection;
         $this->itemRepository = new ItemRepository($connection);
         $this->categoryRepository = new CategoryRepository($connection);
+        $this->locationRepository = new LocationRepository($connection);
         $this->potentialMatchService = new PotentialMatchService($connection);
         $this->imageService = new ImageService($connection);
     }
@@ -22,25 +24,29 @@ class ItemService {
 
     public function getAllItems(): array {
         $items = $this->itemRepository->getAll();
-        return $this->imageService->attachImageUrls('items', $items, 'item_id');
+        return $this->imageService->attachImageUrls('items', $items, 'item_id', 'admin');
     }
 
     public function getAllUnclaimedItems(): array {
         $items = $this->itemRepository->getAllUnclaimedItems();
-        return $this->imageService->attachImageUrls('items', $items, 'item_id');
+        return $this->imageService->attachImageUrls('items', $items, 'item_id', 'public');
     }
 
-    public function getItemById(int $id): array {
+    public function getItemById(int $id, string $surface = 'admin'): array {
         $success = $this->itemRepository->getById($id);
         $failure = RequestUtils::handleFindFailure($success);
 
         if ($failure) return $failure;
 
-        return $this->imageService->attachImageUrls('items', [$success], 'item_id')[0];
+        return $this->imageService->attachImageUrls('items', [$success], 'item_id', $surface)[0];
     }
 
-    public function createItem(array $data, array $uploads = []): array {
-        $validationError = RequestUtils::validateRequiredFields($data, Item::class);
+    public function createItem(array $data, array $uploads = [], ?int $loggedBy = null): array {
+        $validationError = RequestUtils::validateRequiredFields(
+            $data,
+            Item::class,
+            ['description', 'date_found', 'time_found', 'submitted_by', 'logged_by']
+        );
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateGeneralFields($data);
@@ -62,13 +68,21 @@ class ItemService {
             return ['message' => 'Invalid category_id provided.'];
         }
 
+        $location = $this->locationRepository->getById((int) $data['location_id']);
+        if (!$location) {
+            http_response_code(400);
+            return ['message' => 'Invalid location_id provided.'];
+        }
+
         $item = new Item(
             category_id: (int) $data['category_id'],
+            location_id: (int) $data['location_id'],
             title: $data['title'],
-            description: $data['description'],
-            location_found: $data['location_found'],
-            date_found: $data['date_found'],
-            time_found: $data['time_found']
+            description: ($data['description'] ?? '') === '' ? null : $data['description'],
+            date_found: ($data['date_found'] ?? '') === '' ? null : $data['date_found'],
+            time_found: ($data['time_found'] ?? '') === '' ? null : $data['time_found'],
+            submitted_by: ($data['submitted_by'] ?? '') === '' ? null : $data['submitted_by'],
+            logged_by: $loggedBy
         );
 
         $savedStorageKeys = [];
@@ -151,8 +165,17 @@ class ItemService {
             return ['message' => 'Item not found.'];
         }
 
-        $validationError = RequestUtils::validatePatchFields($data, Item::class);
-        if ($validationError) return $validationError;
+        $allowedFields = [
+            'category_id', 'location_id', 'title', 'description',
+            'date_found', 'time_found', 'submitted_by', 'status'
+        ];
+
+        foreach (array_keys($data) as $field) {
+            if (!in_array($field, $allowedFields, true)) {
+                http_response_code(400);
+                return ['message' => "Unexpected field: $field"];
+            }
+        }
 
         $validationError = RequestUtils::validateGeneralFields($data);
         if ($validationError) return $validationError;
@@ -166,6 +189,15 @@ class ItemService {
             if (!$category) {
                 http_response_code(400);
                 return ['message' => 'Invalid category_id provided.'];
+            }
+        }
+
+        if (isset($data['location_id'])) {
+            $location = $this->locationRepository->getById((int) $data['location_id']);
+
+            if (!$location) {
+                http_response_code(400);
+                return ['message' => 'Invalid location_id provided.'];
             }
         }
 

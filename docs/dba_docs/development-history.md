@@ -14,6 +14,7 @@ Documentation reviewed December 2, 2026 against the working tree. This page reco
 | November 4 | Public potential-match removal | Public API gained a DELETE route scoped by report code and match ID |
 | November 5 | README setup revisions | Root setup guide updated for public and admin interfaces on ports 8000 and 8001 |
 | December 2 | Backend expansion | New sixteen-table schema, student and admin authentication, profiles, student ID images, locations, claim evidence, notifications, settings, image ownership, and semantic matching placeholders |
+| December 3 | Privacy purge and single entry point | Student ID images are purged after registration review and claim handling; `public/index.php` now serves both API families |
 
 ## Current implementation
 

@@ -1,6 +1,6 @@
 # User roles and access model
 
-PUP-SPOT has separate public and administrative interfaces, separate PostgreSQL application connections, and individual application accounts. It uses PHP native sessions for student and administrator authentication.
+PUP-SPOT has a single HTTP entry point with separate public and administrative route families, separate PostgreSQL application connections, and individual application accounts. It uses PHP native sessions for student and administrator authentication.
 
 ## Roles
 
@@ -20,9 +20,10 @@ Students are created through registration but cannot log in until the registrati
 1. A guest submits a registration with a unique student number, contact details, password, and exactly one student ID image. The account is stored with `registration_status = 'pending'`; no student session is created.
 2. A pending account cannot log in. `POST /api/public/auth/login` returns HTTP 403 with a pending-review message.
 3. An `ac_reviewer`, `admin`, or `super_admin` reviews the pending list and the student ID image, then approves or rejects the registration.
-4. Approval sets `registration_status = 'approved'`, records `reviewed_by` and `reviewed_at`, and permits login.
-5. Rejection sets `registration_status = 'rejected'` and records the reviewer. The student can register again with the same student number; the existing row is reset to `pending`, the password and contact details are replaced, the student ID image is replaced, and the previous review metadata is cleared.
+4. Approval sets `registration_status = 'approved'`, records `reviewed_by` and `reviewed_at`, and permits login. The student ID image is purged from storage and the database.
+5. Rejection sets `registration_status = 'rejected'`, records the reviewer, and purges the student ID image. The student can register again with the same student number; the existing row is reset to `pending`, the password and contact details are replaced, a new student ID image is stored, and the previous review metadata is cleared.
 6. Approval and rejection create an in-app notification and attempt an email or SMS notice through the student's `default_contact_pref`.
+7. When a claim is approved or rejected, the claimant's student ID image is purged again if one was uploaded after registration.
 
 ## Authentication
 
@@ -54,23 +55,25 @@ The public and admin interfaces can run on different ports but share PHP's sessi
 | Claim-evidence images | No | Yes | No | Yes |
 | Student ID images | No | No through public routes | Yes | Yes |
 
-Student ID images are sensitive administrative evidence. Keep `storage/` outside the web document root and do not expose filesystem paths in API responses.
+Student ID images are sensitive administrative evidence. Reviewers can view them while a registration is pending. The images are purged from storage and the database after registration review and after claim handling. Keep `storage/` outside the web document root and do not expose filesystem paths in API responses.
 
 ## Database connections
 
-- The public API uses `Connection::getPublicConnection()` with `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`.
-- The admin API uses `Connection::getAdminConnection()` with `DB_USER` and `DB_PASSWORD`.
+- The public route family uses `Connection::getPublicConnection()` with `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`.
+- The admin route family uses `Connection::getAdminConnection()` with `DB_USER` and `DB_PASSWORD`.
 - The public role is limited to operations needed by student workflows. The role can read shared tables and submit reports, claims, evidence, images, matches, and notifications.
-- The admin role has broader access for account, settings, item, report, claim, and image management.
-- Neither entry point should use PostgreSQL's built-in `postgres` superuser.
+- The public role cannot update `registration_status`, `reviewed_by`, or `reviewed_at`. Approval and rejection belong to the admin role. A rejected student resubmits through the `resubmit_registration()` function, which performs only the `rejected` to `pending` reset.
+- The public role reads `student_id_images` through column-level grants (`user_id`, `storage_key`, `mime_type`, `created_at`), not a table-wide `SELECT`.
+- The admin role has broader access for account, settings, item, report, claim, and image management, including deleting student ID images after review.
+- No application connection should use PostgreSQL's built-in `postgres` superuser.
 
 Database grants limit operations, but they do not identify the owner of a report or claim. Services enforce per-record ownership in addition to the database role.
 
 ## Deployment boundary
 
-The intended deployment separates the public API from the administrative API. The administrative server should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are now present, but the project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative routes should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are present, but the project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 
-For local demonstrations, run the public interface on port 8000 and the admin interface on port 8001. This simulates the two-server arrangement but does not provide true network isolation.
+For local demonstrations, run `php -S 127.0.0.1:8000 -t public` and use `/api/public/` and `/api/admin/` on the same origin. The single server does not create network isolation, so admin routes still need an external network boundary in deployment.
 
 ## Credential handling
 

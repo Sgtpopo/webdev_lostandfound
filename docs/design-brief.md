@@ -12,7 +12,7 @@ PUP-SPOT is a campus Lost & Found app. Students report items they have lost, bro
 ## Student screens
 
 ### Register & Login
-Create an account with name, student number, email, phone, and password. Students must also upload their student ID as proof that they are a student. Registration is submitted for review; the student cannot log in until the account is approved. Approval and rejection are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number.
+Create an account with name, student number, email, phone, and password. Students must also upload their student ID as proof that they are a student. Registration is submitted for review; the student cannot log in until the account is approved. Approval and rejection are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number. The student ID image is available to reviewers while the registration is pending and is purged after approval, after rejection, and after claim handling.
 
 ### Browse Found Items
 A list of found items that are currently unclaimed. Each item shows a title, short description, category, where it was found, and date found. Students can search or filter and tap an item to see details.

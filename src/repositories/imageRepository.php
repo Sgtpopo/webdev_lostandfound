@@ -82,6 +82,17 @@ class ImageRepository {
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    public function deleteStudentIdImage(int $userId): array|false {
+        $stmt = $this->connection->prepare(
+            'DELETE FROM student_id_images
+            WHERE user_id = :userId
+            RETURNING storage_key'
+        );
+        $stmt->execute(['userId' => $userId]);
+
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
     public function getById(string $entityType, int $imageId): array|false {
         $imageTable = $this->imageTables[$entityType];
         $stmt = $this->connection->prepare(

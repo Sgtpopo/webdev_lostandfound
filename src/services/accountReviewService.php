@@ -5,12 +5,14 @@ class AccountReviewService {
     private NotificationService $notificationService;
     private EmailService $emailService;
     private SMSService $smsService;
+    private ImageService $imageService;
 
     public function __construct(PDO $connection) {
         $this->userRepository = new UserRepository($connection);
         $this->notificationService = new NotificationService($connection);
         $this->emailService = new EmailService($connection);
         $this->smsService = new SMSService($connection);
+        $this->imageService = new ImageService($connection);
     }
 
     public function getPendingRegistrations(): array {
@@ -36,14 +38,39 @@ class AccountReviewService {
             return ['message' => 'This registration has already been reviewed.'];
         }
 
-        if (!$this->userRepository->updateRegistrationStatus($userId, $status, $reviewerId)) {
-            return RequestUtils::handleUpdateFailure(false);
+        $conn = $this->userRepository->getConnection();
+        $updatedUser = null;
+
+        try {
+            $conn->beginTransaction();
+
+            if (!$this->userRepository->updateRegistrationStatus($userId, $status, $reviewerId)) {
+                $conn->rollBack();
+                return RequestUtils::handleUpdateFailure(false);
+            }
+
+            // Create in-app notification within the same transaction
+            $this->notificationService->notify(
+                $userId,
+                $status === 'approved'
+                    ? 'Your student registration has been approved.'
+                    : 'Your student registration was rejected. You may register again.'
+            );
+
+            $conn->commit();
+            $updatedUser = $this->userRepository->getById($userId);
+        } catch (Throwable $error) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            error_log('Account review transaction failed: ' . $error->getMessage());
+            http_response_code(500);
+            return ['message' => 'Failed to process the registration review.'];
         }
 
-        $updatedUser = $this->userRepository->getById($userId);
-
         if ($updatedUser) {
-            $this->notifyDecision($updatedUser, $status);
+            $this->purgeStudentIdImage($userId);
+            $this->notifyDecisionExternal($updatedUser, $status);
         }
 
         return [
@@ -54,14 +81,15 @@ class AccountReviewService {
         ];
     }
 
-    private function notifyDecision(array $user, string $status): void {
-        $this->notificationService->notify(
-            (int) $user['user_id'],
-            $status === 'approved'
-                ? 'Your student registration has been approved.'
-                : 'Your student registration was rejected. You may register again.'
-        );
+    private function purgeStudentIdImage(int $userId): void {
+        try {
+            $this->imageService->purgeStudentIdImage($userId);
+        } catch (Throwable $error) {
+            error_log('Student ID purge failed after account review: ' . $error->getMessage());
+        }
+    }
 
+    private function notifyDecisionExternal(array $user, string $status): void {
         try {
             if ($user['default_contact_pref'] === 'sms' && !empty($user['phone_number'])) {
                 $result = $status === 'approved'
@@ -75,7 +103,7 @@ class AccountReviewService {
                 error_log('EmailJS account review response: ' . json_encode($result));
             }
         } catch (Throwable $error) {
-            error_log('Account review notification failed: ' . $error->getMessage());
+            error_log('Account review external notification failed: ' . $error->getMessage());
         }
     }
 }

@@ -163,9 +163,14 @@ Run scripts in order:
 - `idx_notifications_user` (notifications.user_id)
 - `idx_notifications_status` (notifications.status)
 
+## Functions (from script)
+
+- `resubmit_registration(p_user_id, p_full_name, p_student_number, p_email, p_phone_number, p_default_contact_pref, p_password)` returns `BOOLEAN`. `SECURITY DEFINER`, `SET search_path = public`. Moves a `rejected` account back to `pending`, replaces the submitted profile, and clears `reviewed_by` / `reviewed_at`. Returns `false` when the row is not `rejected`. The public role gets `EXECUTE` instead of direct `UPDATE` on the review columns.
+
 ## Notes
 
 - File uploads are stored in `storage/` (not in the database). DB rows store `storage_key` + `mime_type`.
+- `student_id_images` rows are purged after registration approval or rejection, and after claim approval or rejection.
 - `potential_matches.semantic_score` is the final score used by the app (0-100).
 - Role/password values in the sample role script are placeholders and must be replaced before running.
 

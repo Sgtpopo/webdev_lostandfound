@@ -4,12 +4,11 @@ Source baseline: current working tree. This review summarizes the backend struct
 
 ## Current structure
 
-The repository now contains a fresh sixteen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The public and admin entry points use separate database connections. The source includes student and administrator authentication, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
+The repository now contains a fresh sixteen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
 
-The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and separate local servers:
+The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and the single local server:
 
-- Public: `php -S 127.0.0.1:8000 -t public`
-- Admin: `php -S 127.0.0.1:8001 -t admin`
+- API: `php -S 127.0.0.1:8000 -t public`
 
 ## Important implementation findings
 
@@ -21,11 +20,11 @@ The self-profile route prevents role changes. Administrator name uniqueness is e
 
 ### Public database connection
 
-`public/index.php` calls `getPublicConnection()` and uses `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`. `admin/index.php` calls `getAdminConnection()` and uses `DB_USER` and `DB_PASSWORD`. The role script grants the public role access to shared data and public submission tables, with no admin table access.
+`public/index.php` chooses `getPublicConnection()` with `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD` for `/api/public/`, and `getAdminConnection()` with `DB_USER` and `DB_PASSWORD` for `/api/admin/`. The role script grants the public role access to shared data and public submission tables, with no admin table access.
 
 ### Ownership and image access
 
-Lost-report lookup, cancellation, matches, claims, and claim images are checked against the signed-in student. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API. Admin routes can read all image types.
+Lost-report lookup, cancellation, matches, claims, and claim images are checked against the signed-in student. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
 
 ### Claim evidence
 
@@ -45,14 +44,14 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 
 ### Image uploads
 
-`ImageService` accepts JPEG, PNG, and WebP uploads, limits each image to 5 MB, and limits a record to five images. Registration and student ID replacement require exactly one image. Image bytes are stored in `storage/`; the database stores metadata and storage keys. Backups must include both the database and the storage files.
+`ImageService` accepts JPEG, PNG, and WebP uploads, limits each image to 5 MB, and limits a record to five images. Registration and student ID replacement require exactly one image. Image bytes are stored in `storage/`; the database stores metadata and storage keys. Student ID images are purged after registration review and after claim handling. Backups must include both the database and the storage files.
 
 ## Remaining items to verify or improve
 
 - Run the schema, required data, role, and demo scripts against PostgreSQL and test the main student and admin workflows end to end.
 - Verify the public role grants by exercising every public endpoint with `lostandfound_public`.
 - Verify TextBee and EmailJS delivery with approved test credentials and record provider responses.
-- Test session behavior across ports 8000 and 8001 with browser cookies and API clients.
+- Test session behavior on the single server with browser cookies and API clients.
 - Confirm filesystem permissions, backup and restore procedures, and cleanup behavior for image files.
 - Add CSRF protection, rate limiting, password reset, email verification, and session hardening before any production use.
 - Implement and test the semantic matching service before describing it as complete.

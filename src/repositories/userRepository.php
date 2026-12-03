@@ -7,6 +7,10 @@ class UserRepository {
         $this->connection = $connection;
     }
 
+    public function getConnection(): PDO {
+        return $this->connection;
+    }
+
     public function getAll(): array {
         $stmt = $this->connection->prepare(
             'SELECT user_id, full_name, student_number, email, phone_number,
@@ -130,29 +134,27 @@ class UserRepository {
     }
 
     public function resubmit(int $userId, User $user): bool {
+        // The public role has no direct UPDATE grant on registration_status,
+        // reviewed_by, or reviewed_at. This SECURITY DEFINER function performs
+        // the narrow rejected -> pending reset on its behalf.
         $stmt = $this->connection->prepare(
-            'UPDATE users
-            SET full_name = :fullName,
-                student_number = :studentNumber,
-                email = :email,
-                phone_number = :phoneNumber,
-                default_contact_pref = :defaultContactPref,
-                password = :password,
-                registration_status = \'pending\',
-                reviewed_by = NULL,
-                reviewed_at = NULL
-            WHERE user_id = :userId AND registration_status = \'rejected\''
+            'SELECT resubmit_registration(
+                :userId, :fullName, :studentNumber, :email,
+                :phoneNumber, :defaultContactPref, :password
+            ) AS resubmitted'
         );
 
-        return $stmt->execute([
+        $stmt->execute([
+            'userId' => $userId,
             'fullName' => $user->getFullName(),
             'studentNumber' => $user->getStudentNumber(),
             'email' => $user->getEmail(),
             'phoneNumber' => $user->getPhoneNumber(),
             'defaultContactPref' => $user->getDefaultContactPreference(),
-            'password' => $user->getPassword(),
-            'userId' => $userId
+            'password' => $user->getPassword()
         ]);
+
+        return (bool) $stmt->fetchColumn();
     }
 
     public function updateRegistrationStatus(int $userId, string $status, int $reviewedBy): bool {
@@ -189,6 +191,16 @@ class UserRepository {
     }
 
     public function getStudentIdImage(int $userId): array|false {
+        $stmt = $this->connection->prepare(
+            'SELECT user_id, storage_key, mime_type, created_at
+            FROM student_id_images
+            WHERE user_id = :userId'
+        );
+        $stmt->execute(['userId' => $userId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    public function getStudentIdImageWithId(int $userId): array|false {
         $stmt = $this->connection->prepare(
             'SELECT student_id_image_id, user_id, storage_key, mime_type, created_at
             FROM student_id_images

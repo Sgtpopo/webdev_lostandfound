@@ -199,3 +199,42 @@ CREATE INDEX idx_claims_status ON claims(status);
 CREATE INDEX idx_claim_evidence_claim ON claim_evidence(claim_id);
 CREATE INDEX idx_notifications_user ON notifications(user_id);
 CREATE INDEX idx_notifications_status ON notifications(status);
+
+-- Controlled resubmission for rejected registrations.
+--
+-- The public database role is not allowed to update registration_status,
+-- reviewed_by, or reviewed_at directly. This SECURITY DEFINER function gives
+-- it one narrow, auditable operation: reset a rejected account to pending.
+CREATE OR REPLACE FUNCTION resubmit_registration(
+    p_user_id INT,
+    p_full_name TEXT,
+    p_student_number TEXT,
+    p_email TEXT,
+    p_phone_number TEXT,
+    p_default_contact_pref TEXT,
+    p_password TEXT
+) RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    updated_rows INT;
+BEGIN
+    UPDATE users
+    SET full_name = p_full_name,
+        student_number = p_student_number,
+        email = p_email,
+        phone_number = p_phone_number,
+        default_contact_pref = p_default_contact_pref,
+        password = p_password,
+        registration_status = 'pending',
+        reviewed_by = NULL,
+        reviewed_at = NULL
+    WHERE user_id = p_user_id
+      AND registration_status = 'rejected';
+
+    GET DIAGNOSTICS updated_rows = ROW_COUNT;
+    RETURN updated_rows > 0;
+END;
+$$;

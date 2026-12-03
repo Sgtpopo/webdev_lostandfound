@@ -137,44 +137,34 @@ Leave it unset to keep the fallback only. See `semantic_service/README.md` for t
 
 ## 5. Run the application locally
 
-The project has separate public and admin interfaces. Run them in two terminals from the repository root.
-
-**Terminal 1, public interface and API:**
+The backend now has one PHP entry point. Run it from the repository root:
 
 ```bash
 php -S 127.0.0.1:8000 -t public
 ```
 
-Open `http://127.0.0.1:8000/app.html`.
+Open `http://127.0.0.1:8000/app.html` for the student interface.
 
-**Terminal 2, admin interface and API:**
-
-```bash
-php -S 127.0.0.1:8001 -t admin
-```
-
-Open `http://127.0.0.1:8001/app.html`.
-
-Keep both terminals running. The two ports share PHP session storage for the same host, but student and admin sessions use separate namespaced keys.
+The same server also serves the administrative API under `/api/admin/`. The administrative HTML, CSS, and JavaScript files remain under `admin/` and are outside this backend consolidation. The entry point selects the controller and database role from the request path: `/api/public/` uses the restricted public role, and `/api/admin/` uses the admin role.
 
 ## 6. Authentication and access model
 
 - Students register with a name, student number, contact details, password, and exactly one student ID image. The account is created as `pending` and cannot log in until an administrator or account reviewer approves it. Login accepts an email address or student number.
 - Approval and rejection notices are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number.
+- The student ID image is available to reviewers while a registration is pending. It is deleted from storage and the database after the registration is approved or rejected, and again after a claim is approved or rejected.
 - Students can create and view only their own lost reports and claims. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
 - Administrators log in with their name and password. Roles are `admin`, `ac_reviewer`, and `super_admin`.
 - The `ac_reviewer` role can review student registrations, view student accounts and ID images, and manage its own profile. It cannot review claims, manage items, change settings, or manage administrators.
 - Administrator management and integration settings require `super_admin`.
 - The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
-The admin interface is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, but the project does not include CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+The admin API is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, but the project does not include CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 
 ## 7. Deployment model
 
-- **Server A, Public API:** student browsing, registration (pending review), lost reports, claims, images, and notifications. Uses the restricted public database role.
-- **Server B, Admin API:** item and report management, claim review, student registration review, accounts, settings, and diagnostics. Uses the broader admin role and should be network-restricted.
-
-Both APIs remain in the same repository. Running two local ports simulates the two-server arrangement but does not create true network isolation.
+- **Single application server:** `public/index.php` is the only API entry point. It routes `/api/public/` requests to `PublicController` with the restricted public database role and `/api/admin/` requests to `AdminController` with the broader admin role.
+- The admin routes still need network restriction because they expose administrative operations and the broader database role.
+- The admin frontend files remain under `admin/` and are not changed by this consolidation.
 
 ## Documentation
 

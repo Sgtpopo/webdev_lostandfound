@@ -2,12 +2,15 @@
 
 The API is implemented in `src/controllers/publicController.php` and `src/controllers/adminController.php`, with business logic in `src/services/`. Both controllers match HTTP methods and paths, remove query strings before route matching, and return JSON unless an image route streams a file.
 
-Local base URLs:
+Local base URL:
 
-- Public API: `http://127.0.0.1:8000`
-- Admin API: `http://127.0.0.1:8001`
+- API: `http://127.0.0.1:8000`
+
+Both route families are served by `public/index.php`. Public routes use `/api/public/` and the restricted public database role; admin routes use `/api/admin/` and the admin database role.
 
 Most endpoints that create or update records accept JSON. Multipart form data is required for image uploads. Public and admin sessions are separate keys in the same PHP session store.
+
+Student ID images are available to reviewers while a registration is pending. The image is deleted from storage and the database after the registration is approved or rejected, and again after a claim is approved or rejected. `GET /api/public/auth/student-id` returns HTTP 404 once the image has been purged.
 
 ## Public API
 

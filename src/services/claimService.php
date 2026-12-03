@@ -90,6 +90,10 @@ class ClaimService {
         $statusChanged = array_key_exists('status', $data) && $data['status'] !== $claim['status'];
 
         if ($updatedClaim && $statusChanged) {
+            if (in_array($updatedClaim['status'], ['approved', 'rejected'], true)) {
+                $this->purgeStudentIdImage((int) $updatedClaim['user_id']);
+            }
+
             $this->notifyClaimStatus($updatedClaim);
 
             if ($updatedClaim['status'] === 'approved' && !empty($updatedClaim['item_id'])) {
@@ -251,6 +255,14 @@ class ClaimService {
             $code = 'CLM-' . date('Y') . '-' . random_int(100000, 999999);
         } while ($this->claimRepository->codeExists($code));
         return $code;
+    }
+
+    private function purgeStudentIdImage(int $userId): void {
+        try {
+            $this->imageService->purgeStudentIdImage($userId);
+        } catch (Throwable $error) {
+            error_log('Student ID purge failed after claim handling: ' . $error->getMessage());
+        }
     }
 
     private function notifyClaimCreation(array $claim): void {

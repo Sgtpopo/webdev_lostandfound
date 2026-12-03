@@ -79,29 +79,21 @@ Leave it unset to use the rule-based matching fallback. The placeholder service 
 
 Never commit `.env`, provider keys, real passwords, uploaded personal data, or database dumps. Keep the `storage/` folder out of the web document root and make it writable by the PHP process.
 
-## Start both interfaces locally
+## Start the application locally
 
-Open two terminals in the repository root. The public and admin interfaces are separate PHP server instances in the same project folder.
-
-Terminal 1, public interface and API:
+Run one PHP server from the repository root:
 
 ~~~bash
 php -S 127.0.0.1:8000 -t public
 ~~~
 
-Open `http://127.0.0.1:8000/app.html`.
+Open `http://127.0.0.1:8000/app.html` for the student interface. The same server serves both API families: `/api/public/` uses the restricted public database role, and `/api/admin/` uses the admin database role. `public/index.php` selects the matching controller from the path.
 
-Terminal 2, admin interface and API:
+The administrative HTML, CSS, and JavaScript files remain under `admin/`; they are not changed by this backend consolidation.
 
-~~~bash
-php -S 127.0.0.1:8001 -t admin
-~~~
+Stop the server with Ctrl+C. The command binds to localhost and is suitable for local development.
 
-Open `http://127.0.0.1:8001/app.html`.
-
-Keep both terminals running while testing. Stop each server with Ctrl+C. These commands bind to localhost and are suitable for local development.
-
-The two ports share the same PHP session storage for `127.0.0.1`, but the session keys are namespaced. A student login and an admin login can coexist. If a session behaves unexpectedly after switching ports, clear the browser cookies for the host or use a private window.
+Student and admin sessions use the same PHP session storage, but the session keys are namespaced. A student login and an admin login can coexist. If a session behaves unexpectedly, clear the browser cookies for the host or use a private window.
 
 ## Optional: semantic service placeholder
 
@@ -126,7 +118,7 @@ curl http://127.0.0.1:8000/api/public/locations
 Check the admin API before login, which should return HTTP 401:
 
 ~~~bash
-curl -i http://127.0.0.1:8001/api/admin/dashboard
+curl -i http://127.0.0.1:8000/api/admin/dashboard
 ~~~
 
 Log in to the admin API and keep the session cookie:
@@ -135,17 +127,17 @@ Log in to the admin API and keep the session cookie:
 curl -i -c /tmp/pupspot-admin.cookies \
   -H 'Content-Type: application/json' \
   -d '{"name":"Super Administrator","password":"ChangeMe123!"}' \
-  http://127.0.0.1:8001/api/admin/auth/login
+  http://127.0.0.1:8000/api/admin/auth/login
 
 curl -b /tmp/pupspot-admin.cookies \
-  http://127.0.0.1:8001/api/admin/dashboard
+  http://127.0.0.1:8000/api/admin/dashboard
 ~~~
 
 ## Intended deployment
 
-In the intended deployment, the public API runs on Server A with the restricted public role. The admin API runs on Server B with the admin application role and is restricted to the campus private network or equivalent network controls.
+The application uses one HTTP entry point, `public/index.php`. It routes public requests through the restricted public role and administrative requests through the broader admin role. The admin routes must still be restricted to the campus private network or equivalent network controls because they expose administrative operations and the broader database role.
 
-Administrative authentication is implemented, but the admin server should still not be exposed to the public internet. The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+Administrative authentication is implemented, but the application should still not expose admin routes to the public internet. The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 
 ## Troubleshooting
 

@@ -186,7 +186,7 @@ class UserService {
 
         if ($failure) return $failure;
 
-        $studentIdImage = $this->userRepository->getStudentIdImage($userId);
+        $studentIdImage = $this->userRepository->getStudentIdImageWithId($userId);
 
         if ($studentIdImage) {
             $studentIdImage['url'] = '/api/admin/student-ids/images/' . $studentIdImage['student_id_image_id'];

@@ -41,7 +41,6 @@ GRANT SELECT ON TABLE
     items,
     item_images,
     users,
-    student_id_images,
     lost_reports,
     lost_report_images,
     claims,
@@ -68,13 +67,27 @@ GRANT INSERT ON TABLE
 TO lostandfound_public;
 
 -- Public updates.
-GRANT UPDATE (full_name, student_number, email, phone_number, default_contact_pref, password,
-    registration_status, reviewed_by, reviewed_at)
+--
+-- registration_status, reviewed_by, and reviewed_at are intentionally absent.
+-- Account approval is administrative only. Rejected students resubmit through
+-- the resubmit_registration() function instead.
+GRANT UPDATE (full_name, student_number, email, phone_number, default_contact_pref, password)
 ON TABLE users
+TO lostandfound_public;
+
+-- Public read of its own student ID image metadata. This is a column-level
+-- grant, not a table-wide SELECT: the surrogate key stays private to the
+-- administrative interface.
+GRANT SELECT (user_id, storage_key, mime_type, created_at)
+ON TABLE student_id_images
 TO lostandfound_public;
 
 GRANT UPDATE (storage_key, mime_type, created_at)
 ON TABLE student_id_images
+TO lostandfound_public;
+
+-- One narrow write path for rejected registrations.
+GRANT EXECUTE ON FUNCTION resubmit_registration(INT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT)
 TO lostandfound_public;
 
 GRANT UPDATE (status)

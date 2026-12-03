@@ -12,6 +12,7 @@ require_once __DIR__ . '/../src/integrations/emailJSClient.php';
 require_once __DIR__ . '/../src/integrations/semanticMatchClient.php';
 
 require_once __DIR__ . '/../src/controllers/publicController.php';
+require_once __DIR__ . '/../src/controllers/adminController.php';
 
 require_once __DIR__ . '/../src/services/itemService.php';
 require_once __DIR__ . '/../src/services/searchService.php';
@@ -24,8 +25,11 @@ require_once __DIR__ . '/../src/services/claimService.php';
 require_once __DIR__ . '/../src/services/claimEvidenceService.php';
 require_once __DIR__ . '/../src/services/potentialMatchService.php';
 require_once __DIR__ . '/../src/services/imageService.php';
+require_once __DIR__ . '/../src/services/adminService.php';
+require_once __DIR__ . '/../src/services/settingService.php';
 require_once __DIR__ . '/../src/services/userService.php';
 require_once __DIR__ . '/../src/services/notificationService.php';
+require_once __DIR__ . '/../src/services/accountReviewService.php';
 
 require_once __DIR__ . '/../src/repositories/itemRepository.php';
 require_once __DIR__ . '/../src/repositories/categoryRepository.php';
@@ -35,45 +39,46 @@ require_once __DIR__ . '/../src/repositories/claimRepository.php';
 require_once __DIR__ . '/../src/repositories/claimEvidenceRepository.php';
 require_once __DIR__ . '/../src/repositories/potentialMatchRepository.php';
 require_once __DIR__ . '/../src/repositories/imageRepository.php';
+require_once __DIR__ . '/../src/repositories/adminRepository.php';
+require_once __DIR__ . '/../src/repositories/settingRepository.php';
 require_once __DIR__ . '/../src/repositories/userRepository.php';
 require_once __DIR__ . '/../src/repositories/notificationRepository.php';
 
+require_once __DIR__ . '/../src/entities/admin.php';
 require_once __DIR__ . '/../src/entities/user.php';
 require_once __DIR__ . '/../src/entities/item.php';
 require_once __DIR__ . '/../src/entities/lostReport.php';
 require_once __DIR__ . '/../src/entities/claim.php';
 require_once __DIR__ . '/../src/entities/claimEvidence.php';
 
+$controller = null;
+$method = $_SERVER['REQUEST_METHOD'];
+$path = $_SERVER['REQUEST_URI'];
+
 try {
-    $connection = Connection::getPublicConnection();
+    if (str_starts_with($path, '/api/admin/')) {
+        $controller = new AdminController(Connection::getAdminConnection());
+    }
+
+    if (str_starts_with($path, '/api/public/')) {
+        $controller = new PublicController(Connection::getPublicConnection());
+    }
 } catch (PDOException $e) {
     http_response_code(500);
     echo json_encode(['error' => 'Database connection failed']);
     exit;
 }
 
-$controller = null;
-$method = $_SERVER['REQUEST_METHOD'];
-$path = $_SERVER['REQUEST_URI'];
-
-if (str_starts_with($path, '/api/public/')) {
-    $controller = new PublicController($connection);
-} else {
+if (!$controller) {
     http_response_code(404);
     echo json_encode(['error' => 'Endpoint not found']);
     exit;
 }
 
-if($controller){
-    try {
-        $controller->handleRequest($method, $path);
-    } catch (PDOException $e) {
-        error_log($e->getMessage());
-        http_response_code(500);
-        echo json_encode(['error' => 'Database operation failed']);
-    }
-}
-else {
-http_response_code(404);
-    echo json_encode(['error' => 'Controller not found']);
+try {
+    $controller->handleRequest($method, $path);
+} catch (PDOException $e) {
+    error_log($e->getMessage());
+    http_response_code(500);
+    echo json_encode(['error' => 'Database operation failed']);
 }

@@ -1,20 +1,18 @@
 # System architecture
 
-PUP-SPOT is a native PHP and PostgreSQL application with two HTTP entry points: a student-facing public API and an administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/` and `admin/`.
+PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/` and `admin/`.
 
 ## High-level structure
 
 ~~~text
 Browser
   |-- Public UI: public/app.html + public/js + public/css
-  |       |-- public/index.php
-  |       |-- PublicController
-  |       |-- public database role (lostandfound_public)
+  |       |-- /api/public/...
+  |       |-- public/index.php -> PublicController -> public database role
   |
   |-- Admin UI: admin/app.html + admin/js + admin/css
-          |-- admin/index.php
-          |-- AdminController
-          |-- admin database role (lostandfound_app)
+          |-- /api/admin/...
+          |-- public/index.php -> AdminController -> admin database role
 
 Controllers -> Services -> Repositories -> PostgreSQL
                     |             |
@@ -24,14 +22,14 @@ Controllers -> Services -> Repositories -> PostgreSQL
                     +-> SemanticMatchClient -> optional Python service
 ~~~
 
-The public and admin APIs are separate entry points. Each opens a PDO connection with its own database credentials. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
+`public/index.php` is the only API entry point. It selects `PublicController` with the restricted public database connection for `/api/public/` paths and `AdminController` with the admin connection for `/api/admin/` paths. `admin/index.php` remains as a compatibility shim that loads the combined entry point. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
 
 ## Main folders
 
 | Path | Responsibility |
 | --- | --- |
-| `public/` | Student-facing page and public API entry point |
-| `admin/` | Administrative page and admin API entry point |
+| `public/` | Student-facing page and the combined API entry point |
+| `admin/` | Administrative page and a compatibility entry-point shim |
 | `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
 | `src/services/` | Account, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
 | `src/repositories/` | PDO queries for every table and lookup |
@@ -46,28 +44,29 @@ The public and admin APIs are separate entry points. Each opens a PDO connection
 
 ## Entry points and authentication
 
-`public/index.php` loads the public controller stack and uses `Connection::getPublicConnection()`. `admin/index.php` loads the admin stack and uses `Connection::getAdminConnection()`. Both load the shared service, repository, entity, integration, and utility files.
+`public/index.php` loads both controller stacks and selects the matching controller and connection from the request path. `/api/admin/` uses `Connection::getAdminConnection()`; `/api/public/` uses `Connection::getPublicConnection()`. `admin/index.php` is a compatibility shim that requires the combined entry point.
 
 Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 
 - Students register with a student number, name, contact details, password, and exactly one student ID image. The account starts as `pending` and creates no session. Login accepts an email address or student number only after approval; `pending` and `rejected` accounts get HTTP 403. Passwords use `password_hash()` and `password_verify()`.
+- Reviewers can view the student ID image while a registration is pending. The image is purged after approval or rejection, and again after a claim is approved or rejected.
 - Administrators log in with their name and password. Admin accounts have the role `admin`, `ac_reviewer`, or `super_admin`. The `ac_reviewer` role is limited to registration review, student account viewing, and student ID images.
 - Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
 - `SessionUtils::requireUser()` protects student routes. `SessionUtils::requireAdmin()` protects the admin controller by default. The controller then limits `ac_reviewer` to the registration review, student list/detail, student ID image, and self-profile routes. `super_admin` is required for administrator management and settings.
-- Public and admin APIs can run on different ports but share the same PHP session storage for the same host. The namespaced keys prevent a student login from being treated as an admin login, or the reverse.
+- The single entry point shares PHP session storage across both route families. The namespaced keys prevent a student login from being treated as an admin login, or the reverse.
 
 The admin self-profile route cannot change the account role. The last `super_admin` cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
 ## Request lifecycle
 
-1. A browser loads the relevant HTML page and sends an API request to the matching port and base path.
-2. The PHP entry point loads dependencies and opens a PostgreSQL PDO connection using that interface's role.
+1. A browser loads the relevant HTML page and sends an API request to `/api/public/` or `/api/admin/`.
+2. `public/index.php` loads dependencies, selects the controller from the path, and opens the matching PostgreSQL PDO connection.
 3. The controller strips query parameters from the route path and checks session authorization for protected routes.
 4. Request data is read as JSON or multipart form data. Uploaded files are passed to the relevant service.
 5. The service validates fields and references, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
 6. Repositories execute prepared SQL. The controller encodes the result as JSON or streams an image with its stored MIME type.
 
-Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only. Admin image routes can read all image types.
+Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
 
 ## Database model
 
@@ -81,7 +80,7 @@ The schema has sixteen tables:
 
 Found items reference one category and one location. `items.logged_by` records the administrator who logged the item; `items.submitted_by` records the student or person who handed it in. Lost reports and claims require a `user_id`, so they can only be created by an authenticated student. Claims reference the item being claimed and store the reviewing administrator and review timestamp. Claim evidence answers use application-defined question IDs 1 through 6, with a unique answer per claim and question.
 
-Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. `AccountReviewService` owns this workflow.
+Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. Resubmission runs through the `resubmit_registration()` database function, so the public role never receives direct `UPDATE` access to the review columns. `AccountReviewService` owns this workflow and commits the status change together with the in-app notification; email and SMS notices run after the commit and cannot roll it back.
 
 Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status.
 

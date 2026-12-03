@@ -150,6 +150,16 @@ class ImageService {
         }
     }
 
+    public function purgeStudentIdImage(int $userId): bool {
+        $deleted = $this->imageRepository->deleteStudentIdImage($userId);
+        if (!$deleted) {
+            return false;
+        }
+
+        $this->deleteStoredFiles([$deleted['storage_key']]);
+        return true;
+    }
+
     public function attachImageUrls(string $entityType, array $records, string $idField, string $surface = 'admin'): array {
         foreach ($records as &$record) {
             $record['images'] = $this->getImageUrls($entityType, (int) $record[$idField], $surface);

@@ -87,10 +87,17 @@ Foreign keys and unique constraints provide the remaining relationship checks.
 
 | Application interface | Environment variables | Sample role | Access level |
 | --- | --- | --- | --- |
-| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, registration state on resubmission, student ID image metadata, report status, notification status, and match score; deletes potential matches |
+| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, student ID image metadata, report status, notification status, and match score; deletes potential matches; calls `resubmit_registration()` for rejected accounts |
 | Admin API | `DB_USER`, `DB_PASSWORD` | `lostandfound_app` | Full application table and sequence access for administrative workflows |
 
 The public role has no access to `admins` or `settings` writes. It can read `settings`, but the public application does not expose settings routes. The admin role is broader because it manages accounts, settings, items, reports, and claims. Use the sample role script as a starting point and replace both placeholder passwords before running it as a PostgreSQL administrator. The script grants `CONNECT` on the database it is run against, so it does not hardcode a database name.
+
+Two details keep the public role narrow without breaking student workflows:
+
+- The public role has no direct `UPDATE` on `users.registration_status`, `users.reviewed_by`, or `users.reviewed_at`. Approval and rejection are administrative operations. A rejected student resubmits through `resubmit_registration(INT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT)`, a `SECURITY DEFINER` function that only moves a row from `rejected` to `pending` while replacing the submitted profile, password, and contact preference. The function returns `false` when the account is not `rejected`, so the service still reports a conflict.
+- The public role receives column-level `SELECT` on `student_id_images (user_id, storage_key, mime_type, created_at)` rather than table-wide `SELECT`. The student ID endpoint can resolve its own image metadata, while the surrogate `student_id_image_id` used by administrative image routes stays out of the public grant.
+
+`resubmit_registration()` is created by the schema script and granted to the public role by the role script. The function runs with the privileges of its owner, so the schema script must be applied by a role that can update `users`. Its `SET search_path = public` clause prevents search-path hijacking.
 
 Application sessions identify individual students and administrators. Database roles alone do not provide per-record authorization; the services enforce report, claim, and image ownership.
 
@@ -98,7 +105,7 @@ Application sessions identify individual students and administrators. Database r
 
 Run these scripts in order:
 
-1. `grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
+1. `grp05_lostandfounddb_script.sql` creates the sixteen tables, indexes, and the `resubmit_registration()` function.
 2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
 3. `grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
 4. `grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
@@ -118,6 +125,8 @@ The schema script creates tables only. It does not create the database itself. T
 ## Image storage relationship
 
 Image metadata is stored in five tables: `student_id_images`, `item_images`, `lost_report_images`, `claim_images`, and `claim_evidence_images`. The matching file is stored under `storage/` using the folder selected by `ImageService`. `storage_key` identifies the relative path and `mime_type` determines the response content type. A database row without its file cannot be served. Backups must include both the database and the storage folder.
+
+Student ID images are temporary review evidence. `AccountReviewService` purges the `student_id_images` row and its file after approval or rejection. `ClaimService` purges the claimant's student ID image again when a claim is approved or rejected, in case the student uploaded one after registration. Reviewers can still view the image while the registration is pending. The admin role performs the purge; the public role has no `DELETE` grant on `student_id_images`.
 
 ## Matching data
 

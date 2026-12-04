@@ -13,7 +13,7 @@ Documentation reviewed December 4, 2026 against the working tree. This page reco
 | October 31 | Documentation folder and documentation branch | Setup, API, architecture, schema, and workflow pages introduced |
 | November 4 | Public potential-match removal | Public API gained a DELETE route scoped by report code and match ID |
 | November 5 | README setup revisions | Root setup guide updated for public and admin interfaces on ports 8000 and 8001 |
-| December 2 | Backend expansion | New sixteen-table schema, student and admin authentication, profiles, student ID images, locations, claim evidence, notifications, settings, image ownership, and semantic matching placeholders |
+| December 2 | Backend expansion | New sixteen-table schema, student and admin authentication, profiles, student ID images, locations, claim evidence, notifications, settings, image ownership, and initial semantic matching scaffolding |
 | December 3 | Privacy purge and single entry point | Student ID images are purged after registration review and claim handling; `public/index.php` now serves both API families |
 | December 4 | Account history and validation guards | Public report and claim routes use account IDs instead of codes; protected routes re-check approved accounts; future lost and found dates are rejected in `Asia/Manila` |
 
@@ -25,7 +25,7 @@ The public controller supports registration, login, logout, profile management, 
 
 The admin controller supports administrator login and roles, dashboard counts, administrator management, settings, student account and student ID viewing, item management and images, lost-report management and matches, claim review and evidence images, locations, categories, and SMS gateway diagnostics.
 
-The semantic matching service is intentionally incomplete. The PHP client and Python skeleton exist, but scoring is not implemented. The rule-based matcher remains active as the fallback.
+The semantic matching service is optional. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, scores report and item pairs over HTTP, and the PHP client falls back to the rule-based score when the service is unavailable.
 
 ## Verification status and limits
 

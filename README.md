@@ -11,7 +11,7 @@ This guide covers local setup. Deeper documentation is under `docs/dba_docs/`.
 - PostgreSQL
 - PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
 - A PostgreSQL client such as pgAdmin or psql
-- Python 3 only if you are developing the semantic matching placeholder
+- Python 3.12 and `uv` only if you run the semantic matching service
 
 TextBee and EmailJS are optional. They are only needed for SMS and email delivery. The application still stores in-app notifications and database-backed records without them.
 
@@ -123,17 +123,23 @@ See [TextBee](https://textbee.dev/) and [EmailJS](https://www.emailjs.com/) for 
 
 **Never commit `.env` or share real credentials publicly.** The repository's `.gitignore` excludes `.env`.
 
-### Optional: semantic matching placeholder
+### Optional: semantic matching service
 
-The semantic matcher is not implemented. The PHP client is a stub, and the Python skeleton is in `semantic_service/`. The existing rule-based matcher remains the fallback.
+Title and description matching can use `intfloat/multilingual-e5-small` through the local service in `semantic_service/`. It runs on CPU, downloads the model once, and then works offline.
 
-To point the PHP client at a future service, add:
-
-```ini
-SEMANTIC_SERVICE_URL=http://localhost:8100
+```bash
+uv venv --python 3.12 semantic_service/.venv
+uv pip install --python semantic_service/.venv/bin/python -r semantic_service/requirements.txt
+semantic_service/.venv/bin/python semantic_service/main.py
 ```
 
-Leave it unset to keep the fallback only. See `semantic_service/README.md` for the request and response contract.
+Then point the PHP client at it:
+
+```ini
+SEMANTIC_SERVICE_URL=http://127.0.0.1:8100
+```
+
+Leave it unset to keep the rule-based fallback only. If the service is stopped or returns an invalid response, the backend falls back automatically. See `semantic_service/README.md` for the contract, scoring weights, and environment variables.
 
 ## 5. Run the application locally
 
@@ -177,6 +183,7 @@ The admin API is still intended to be reachable only through the campus private 
 - [API reference](docs/dba_docs/api.md)
 - [Schema reference](docs/schema.md)
 - [Database reference](docs/dba_docs/database.md)
+- [Semantic matching](docs/dba_docs/semantic-matching.md)
 - [User roles](docs/dba_docs/user-roles.md)
 - [Local setup](docs/dba_docs/setup.md)
 - [Design brief](docs/design-brief.md)
@@ -198,4 +205,4 @@ The admin API is still intended to be reachable only through the campus private 
 | Student registration fails | Provide a unique student number, one valid ID image, and a contact method matching the preference |
 | Images fail to upload | Check PHP upload limits, the JPEG/PNG/WebP rule, the 5 MB limit, and `storage/` permissions |
 | Notifications are not sent | Check TextBee and EmailJS settings in the admin page or `.env` |
-| Semantic score is not used | The placeholder service returns HTTP 501; implement and test it first |
+| Semantic score is not used | Start the service, check `GET /health`, and confirm `SEMANTIC_SERVICE_URL`; the rule-based score is used when it is unreachable |

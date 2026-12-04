@@ -1,4 +1,7 @@
 .env
+semantic_service/.venv/
+semantic_service/__pycache__/
+*.pyc
 sql/grp05_lostandfounddb_role_creation_script.sql
 public/send-sms.php
 public/test.php

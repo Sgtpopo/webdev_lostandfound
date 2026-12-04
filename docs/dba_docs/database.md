@@ -130,4 +130,4 @@ Student ID images are temporary review evidence. `AccountReviewService` purges t
 
 ## Matching data
 
-`PotentialMatchService` writes the final score to `potential_matches.semantic_score`. The current fallback uses title, description, category, location, and date with a threshold of 60. The semantic client is a placeholder; when `SEMANTIC_SERVICE_URL` is unset or unavailable, the fallback score is stored. See [architecture](architecture.md) for the score weights and semantic contract.
+`PotentialMatchService` writes the final score to `potential_matches.semantic_score`. The rule-based fallback uses title, description, category, location, and date with a threshold of 60. When `SEMANTIC_SERVICE_URL` is configured, the same fields are scored by the multilingual-e5-small service; when it is unset or unavailable, the fallback score is stored. See [architecture](architecture.md) for the score weights and semantic contract.

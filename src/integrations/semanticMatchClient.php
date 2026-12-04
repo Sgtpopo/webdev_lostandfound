@@ -1,11 +1,12 @@
 <?php
 
 /**
- * Placeholder client for the planned semantic matching service.
+ * Client for the local semantic matching service in semantic_service/.
  *
- * The matching service is intentionally not implemented. When
- * SEMANTIC_SERVICE_URL is not configured, score() returns null and the
- * existing rule-based similarity is used as a fallback.
+ * The service loads intfloat/multilingual-e5-small and returns a final
+ * 0-100 score for a lost report and found item pair. When
+ * SEMANTIC_SERVICE_URL is not configured or the service is unreachable,
+ * score() returns null and the rule-based similarity is used as a fallback.
  */
 class SemanticMatchClient {
     private ?PDO $connection;
@@ -38,10 +39,6 @@ class SemanticMatchClient {
             return null;
         }
 
-        // TODO: Agree on the request and response contract with the
-        // Python semantic matching service, then implement the call.
-        //
-        // Expected response: { "score": 0-100 }
         $payload = [
             'lost_report' => [
                 'title' => $lostReport['title'] ?? '',
@@ -65,7 +62,8 @@ class SemanticMatchClient {
             CURLOPT_POST => true,
             CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
             CURLOPT_POSTFIELDS => json_encode($payload),
-            CURLOPT_TIMEOUT => 3
+            CURLOPT_CONNECTTIMEOUT => 1,
+            CURLOPT_TIMEOUT => 5
         ]);
 
         $response = curl_exec($ch);

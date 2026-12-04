@@ -246,7 +246,7 @@ Changing item or report fields that participate in matching refreshes stored mat
 - Image uploads accept JPEG, PNG, and WebP, at most 5 MB per file. A record supports up to five images. Student registration and replacement require exactly one student ID image.
 - Image responses set the stored MIME type, content length, `X-Content-Type-Options: nosniff`, and cache headers. Student ID, lost-report, claim, and evidence images are private; item images are public.
 - In-app notifications are created for registration approval or rejection, report creation and cancellation, claim submission and review, and new potential matches. Registration approval and rejection also attempt email or SMS using the student's contact preference. Provider delivery requires TextBee or EmailJS configuration.
-- Semantic matching is a placeholder. `SEMANTIC_SERVICE_URL` enables the PHP client, but the Python service currently returns HTTP 501 for scoring. The rule-based score remains the fallback.
+- Semantic matching is optional. `SEMANTIC_SERVICE_URL` enables the PHP client, which calls the local multilingual-e5-small service. If that service is unreachable or returns invalid data, the rule-based score is used instead.
 
 ## Source files
 

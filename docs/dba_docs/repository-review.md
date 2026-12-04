@@ -40,9 +40,9 @@ In-app notifications are created for account creation, lost-report creation and 
 
 The demo SQL script inserts sample potential matches directly with illustrative scores. These rows are not results calculated by the matching service.
 
-### Semantic matching placeholder
+### Semantic matching service
 
-`src/integrations/semanticMatchClient.php` calls `POST /score` only when `SEMANTIC_SERVICE_URL` is configured. It falls back to the rule-based score when the service is unavailable or returns invalid data. `semantic_service/main.py` returns HTTP 501 for scoring and is a skeleton, not a working matcher.
+`src/integrations/semanticMatchClient.php` calls `POST /score` only when `SEMANTIC_SERVICE_URL` is configured. It falls back to the rule-based score when the service is unavailable or returns invalid data. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, encodes with the E5 prefixes, and returns a 0-100 score plus diagnostic components.
 
 ### Image uploads
 

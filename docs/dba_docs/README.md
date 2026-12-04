@@ -1,6 +1,6 @@
 # PUP-SPOT project documentation
 
-This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 4, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a placeholder semantic matching service.
+This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 4, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a local semantic matching service.
 
 ## Documentation map
 
@@ -15,6 +15,7 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 | [User roles](user-roles.md) | Student, admin, Super Admin, and guest responsibilities and route protection |
 | [Development history](development-history.md) | Implementation milestones and verification limits |
 | [Repository review](repository-review.md) | Current implementation notes and remaining verification work |
+| [Semantic matching](semantic-matching.md) | Model, request flow, scoring, calibration, fallback, performance, and operations |
 | [Branch workflow](branch-workflow.md) | How to maintain and publish this documentation branch |
 
 ## Current system at a glance
@@ -25,7 +26,7 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 - Accounts: student passwords and administrator passwords use `password_hash()` and `password_verify()`. Sessions use PHP native sessions with namespaced student and admin keys. Protected public routes re-check that the account exists and is still `approved`.
 - Images: JPEG, PNG, and WebP uploads, at most 5 MB each and five per record. Student ID images, report images, claim images, and evidence images have private access rules. Student ID images are purged after registration review and after claim handling.
 - Dates: lost and found dates and times cannot be later than the current time in `Asia/Manila`. Phone numbers accept `09XXXXXXXXX` or `+639XXXXXXXXX` and are stored as entered.
-- Matching: the rule-based matcher remains the fallback. `semantic_service/` and `SemanticMatchClient` are placeholders, not a working semantic matcher.
+- Matching: the rule-based matcher remains the fallback. When `SEMANTIC_SERVICE_URL` is configured, `semantic_service/` scores pairs with `intfloat/multilingual-e5-small`.
 - Notifications: in-app notifications are stored in PostgreSQL. TextBee and EmailJS read database settings first and `.env` second.
 - Local deployment: one server on port 8000 serving `/api/public/` and `/api/admin/` from `public/index.php`.
 

@@ -10,7 +10,7 @@ Follow the root [README](../../README.md) for the installation walkthrough; this
 - PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
 - A PostgreSQL client such as pgAdmin or psql
 - A browser; Postman or another HTTP client is useful for API checks
-- Python 3 only if you are developing the semantic matching placeholder
+- Python 3.12 and `uv` only if you run the semantic matching service
 
 TextBee and EmailJS credentials are optional for local browsing and database-backed workflows. They are required for actual provider notifications.
 
@@ -69,13 +69,21 @@ Use the same passwords entered in the role-creation SQL script. Do not use Postg
 
 TextBee and EmailJS settings are optional. You can leave provider credentials as placeholders in `.env`, or set them through the admin settings page after logging in. Database settings take precedence over `.env` values.
 
-The semantic matching service is optional and intentionally incomplete. To enable the PHP client, set:
+The semantic matching service is optional. Create its environment and start it in a second terminal:
 
-~~~ini
-SEMANTIC_SERVICE_URL=http://localhost:8100
+~~~bash
+uv venv --python 3.12 semantic_service/.venv
+uv pip install --python semantic_service/.venv/bin/python -r semantic_service/requirements.txt
+semantic_service/.venv/bin/python semantic_service/main.py
 ~~~
 
-Leave it unset to use the rule-based matching fallback. The placeholder service does not implement scoring yet.
+Then enable the PHP client:
+
+~~~ini
+SEMANTIC_SERVICE_URL=http://127.0.0.1:8100
+~~~
+
+Leave it unset to use the rule-based matching fallback. The service binds to `127.0.0.1:8100` by default, loads the model once, and does not need internet access after the first download.
 
 Never commit `.env`, provider keys, real passwords, uploaded personal data, or database dumps. Keep the `storage/` folder out of the web document root and make it writable by the PHP process.
 
@@ -95,15 +103,15 @@ Stop the server with Ctrl+C. The command binds to localhost and is suitable for 
 
 Student and admin sessions use the same PHP session storage, but the session keys are namespaced. A student login and an admin login can coexist. If a session behaves unexpectedly, clear the browser cookies for the host or use a private window.
 
-## Optional: semantic service placeholder
+## Optional: semantic service
 
-The Python skeleton is in `semantic_service/`:
+The service is in `semantic_service/` and uses `intfloat/multilingual-e5-small`:
 
 ~~~bash
-python3 semantic_service/main.py
+semantic_service/.venv/bin/python semantic_service/main.py
 ~~~
 
-It listens on port 8100 and exposes `GET /health`. `POST /score` returns HTTP 501 until the matching logic is implemented. See `semantic_service/README.md` for the request and response contract. Do not present this service as complete.
+It listens on `127.0.0.1:8100`, exposes `GET /health`, and scores pairs through `POST /score`. Keep it bound to localhost and run it under a process manager in deployment. See `semantic_service/README.md` for the scoring weights and environment variables.
 
 ## Quick checks
 
@@ -158,6 +166,6 @@ Administrative authentication is implemented, but the application should still n
 | Image URL returns 404 | Check both the image row and the corresponding file under `storage/` |
 | Lost-report or claim image returns 404 | Confirm the signed-in student owns the report or claim |
 | Notifications fail | Verify TextBee or EmailJS settings from the admin page or `.env` |
-| Semantic score is not used | The placeholder returns HTTP 501; verify `SEMANTIC_SERVICE_URL` after implementing it |
+| Semantic score is not used | Start the service, check `GET /health`, and confirm `SEMANTIC_SERVICE_URL` |
 
 A successful page load or health response does not verify every workflow, notification delivery, or production security control.

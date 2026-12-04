@@ -39,7 +39,7 @@ Controllers -> Services -> Repositories -> PostgreSQL
 | `src/utils/` | Request parsing, session helpers, integration configuration, and response helpers |
 | `sql/` | Schema, required data, role grants, and demonstration data |
 | `storage/` | Uploaded image files grouped by image type |
-| `semantic_service/` | Python placeholder for the future semantic matcher |
+| `semantic_service/` | Python semantic matcher using `intfloat/multilingual-e5-small` |
 | `docs/` | Design brief, ERD, project documentation, and architecture PDF |
 
 ## Entry points and authentication
@@ -125,7 +125,7 @@ The existing matching service remains the working fallback. It compares an activ
 
 Fields that are missing on either side are excluded and the remaining weights are normalized. Pairs scoring 60 or higher are stored. Item creation checks active reports; lost-report creation checks eligible items. Updating matching fields refreshes stored matches. Marking an item claimed or archiving it removes its matches; cancelling or resolving a report removes its matches.
 
-The semantic matcher is intentionally not implemented in this round. `src/integrations/semanticMatchClient.php` is a placeholder client. When `SEMANTIC_SERVICE_URL` is configured, it posts the report and item fields to `POST /score` and expects `{ "score": 0-100 }`. On a missing service, timeout, or invalid response it returns `null`, and `PotentialMatchService` falls back to the rule-based score. The Python skeleton in `semantic_service/main.py` exposes `/health` and `/score` but returns HTTP 501 until the matching logic is built.
+The semantic matcher is an optional local service. `src/integrations/semanticMatchClient.php` posts the report and item fields to `POST /score` when `SEMANTIC_SERVICE_URL` is configured and expects `{ "score": 0-100 }`. `semantic_service/main.py` loads `intfloat/multilingual-e5-small` once at startup, encodes text with the E5 `query:` and `passage:` prefixes, and combines title, description, category, location, and date with the same weights. On a missing service, timeout, or invalid response the client returns `null`, and `PotentialMatchService` falls back to the rule-based score. The model is downloaded once and then runs offline.
 
 `potential_matches.semantic_score` holds the final score, regardless of which path produced it. The system does not store separate heuristic and semantic columns.
 
@@ -155,6 +155,8 @@ API key values are masked in settings responses. The database setting takes prec
 - The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
 - The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 - Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.
-- The semantic service is a placeholder. Do not describe it as complete until `semantic_service/main.py` implements scoring and the PHP contract is tested.
+- The semantic service is optional and adds a second local process. Keep it bound to `127.0.0.1`, run it under a process manager in deployment, and treat an unavailable service as the rule-based fallback.
+
+See [semantic matching](semantic-matching.md) for the model, request flow, scoring math, calibration, fallback, performance, and operations.
 
 See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details. A printable version is available as [PUP_SPOT_Backend_Architecture.pdf](PUP_SPOT_Backend_Architecture.pdf).

@@ -7,7 +7,7 @@ PUP-SPOT has a single HTTP entry point with separate public and administrative r
 | Role | Responsibilities | Access |
 | --- | --- | --- |
 | Guest | Browse unclaimed found items, categories, and locations; submit a student registration | Public read routes and registration |
-| Student | Manage profile, submit lost reports, view owned reports and matches, submit and view owned claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and private images |
+| Student | Manage profile, submit lost reports, view account report and claim history, submit claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and private images |
 | Account Reviewer (`ac_reviewer`) | Review student registrations and student ID images; view all student accounts; view dashboard counts | Registration review, student list/detail, student ID images, own admin profile |
 | Administrator (`admin`) | Manage found items, review lost reports and claims, review student registrations, view student accounts and ID images, view dashboard counts | Admin API routes except administrator management and settings |
 | Super Administrator (`super_admin`) | All administrator work plus administrator account management and integration settings | Admin API routes plus `super_admin` routes |
@@ -27,17 +27,20 @@ Students are created through registration but cannot log in until the registrati
 
 ## Authentication
 
-Student accounts store a unique student number, name, optional email and phone number, a contact preference, a password hash, registration status, and the review decision. Registration requires exactly one student ID image. Login accepts an email address or student number and succeeds only for `approved` accounts. Student sessions use `user_id` and `user` keys.
+Student accounts store a unique student number, name, optional email and phone number, a contact preference, a password hash, registration status, and the review decision. Registration requires exactly one student ID image. Login accepts an email address or student number and succeeds only for `approved` accounts. Student sessions use `user_id` and `user` keys. Protected public routes re-read the account, clear the session if the account is missing, and return HTTP 403 if the account is no longer `approved`.
 
 Administrator accounts store a name, a password hash, and a role. Login uses the administrator name and password. Admin sessions use `admin_id` and `admin` keys. Administrator names are unique at the application level, even though the database does not have a unique constraint on `admins.name`.
 
 The public and admin interfaces can run on different ports but share PHP's session storage for the same host. Namespaced session keys let a student session and an admin session coexist without being mistaken for one another.
 
+Lost-report and found-item dates and times cannot be later than the current time in `Asia/Manila`. The API rejects a future date, and it rejects a future time when the date is today. Search filters are not subject to this rule.
+
 ## Route protection
 
 - Public browsing, category, location, and evidence-question routes are open.
-- Lost-report creation, report lists, report lookup, cancellation, match lists, and match deletion require a student session. Report lookup and matches are limited to the report owner.
-- Claim creation, claim lists, claim lookup, claim images, evidence images, notifications, profile changes, and student ID access require a student session. Claim lookup and images are limited to the claim owner.
+- Lost-report creation, account history, report detail, cancellation, match lists, and match deletion require an approved student session. Detail, cancellation, and match routes are limited to the report owner.
+- Claim creation, account claim history, claim detail, claim images, evidence images, notifications, profile changes, and student ID access require an approved student session. Claim detail and images are limited to the claim owner.
+- Public routes do not accept `report_code` or `claim_code` for owner lookups. The codes remain reference values in responses.
 - All admin routes require an administrator session except admin login and logout.
 - Registration review routes (`GET /api/admin/registration-requests` and `PATCH /api/admin/registration-requests/approve/{id}` or `/reject/{id}`), the student list and detail routes, and student ID image streaming are available to `ac_reviewer`, `admin`, and `super_admin`.
 - An `ac_reviewer` can also reach the admin self-profile and logout routes. Every other admin route, including claims, items, reports, settings, administrator management, and dashboard, returns HTTP 403 for that role.

@@ -1,6 +1,8 @@
 <?php
 
 class RequestUtils {
+    private const APP_TIMEZONE = 'Asia/Manila';
+
     public static function getRequestBody(): array {
         $input = file_get_contents('php://input');
         return json_decode($input, true) ?? [];
@@ -242,6 +244,52 @@ class RequestUtils {
             ) {
                 http_response_code(400);
                 return ['message' => "Invalid field: $field"];
+            }
+        }
+
+        return null;
+    }
+
+    public static function validateNoFutureDateTimeFields(array $data, array $existingData = []): ?array {
+        $merged = array_merge($existingData, $data);
+        $timezone = new DateTimeZone(self::APP_TIMEZONE);
+        $now = new DateTimeImmutable('now', $timezone);
+        $today = $now->format('Y-m-d');
+        $currentTime = $now->format('H:i');
+
+        $pairs = [
+            'date_lost' => 'time_lost',
+            'date_found' => 'time_found'
+        ];
+
+        foreach ($pairs as $dateField => $timeField) {
+            $dateValue = $merged[$dateField] ?? null;
+
+            if (!is_string($dateValue) || trim($dateValue) === '') {
+                continue;
+            }
+
+            $date = DateTimeImmutable::createFromFormat('!' . 'Y-m-d', $dateValue, $timezone);
+
+            if (!$date || $date->format('Y-m-d') !== $dateValue) {
+                continue;
+            }
+
+            if ($dateValue > $today) {
+                http_response_code(400);
+                return ['message' => "Field cannot be in the future: $dateField"];
+            }
+
+            $timeValue = $merged[$timeField] ?? null;
+
+            if (
+                $dateValue === $today
+                && is_string($timeValue)
+                && trim($timeValue) !== ''
+                && substr($timeValue, 0, 5) > $currentTime
+            ) {
+                http_response_code(400);
+                return ['message' => "Field cannot be later than the current time: $timeField"];
             }
         }
 

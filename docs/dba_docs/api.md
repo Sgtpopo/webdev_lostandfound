@@ -12,6 +12,8 @@ Most endpoints that create or update records accept JSON. Multipart form data is
 
 Student ID images are available to reviewers while a registration is pending. The image is deleted from storage and the database after the registration is approved or rejected, and again after a claim is approved or rejected. `GET /api/public/auth/student-id` returns HTTP 404 once the image has been purged.
 
+Every protected public route re-checks the student session against the `users` table. A missing account returns HTTP 401 and clears the session. An account that is no longer `approved` returns HTTP 403 and also clears the session. Owner checks then run against the resolved account, so a valid session cannot read another student's report or claim.
+
 ## Public API
 
 | Method | Path | Access | Purpose |
@@ -31,16 +33,16 @@ Student ID images are available to reviewers while a registration is pending. Th
 | GET | `/api/public/locations` | Public | List locations |
 | GET | `/api/public/locations/{id}` | Public | Retrieve one location |
 | POST | `/api/public/lost-reports/add` | Student | Create a lost report, optionally with images |
-| GET | `/api/public/lost-reports` | Student | List the current student's lost reports |
-| POST | `/api/public/lost-reports/view` | Student owner | Look up an active report using `report_code` |
-| POST | `/api/public/lost-reports/cancel` | Student owner | Cancel an active report using `report_code` |
-| GET | `/api/public/lost-reports/matches/{reportCode}` | Student owner | List potential matches for a report |
-| DELETE | `/api/public/lost-reports/matches/{reportCode}/{matchId}` | Student owner | Remove a potential match |
+| GET | `/api/public/lost-reports` | Student | List the current account's lost-report history |
+| GET | `/api/public/lost-reports/{id}` | Student owner | Retrieve one owned report |
+| PATCH | `/api/public/lost-reports/{id}/cancel` | Student owner | Cancel an owned active report |
+| GET | `/api/public/lost-reports/{id}/matches` | Student owner | List potential matches for an owned report |
+| DELETE | `/api/public/lost-reports/{id}/matches/{matchId}` | Student owner | Remove a match from an owned report |
 | GET | `/api/public/lost-reports/images/{imageId}` | Student owner | Stream a lost-report image |
 | GET | `/api/public/claims/evidence-questions` | Public | List the six ownership questions |
-| GET | `/api/public/claims` | Student | List the current student's claims |
+| GET | `/api/public/claims` | Student | List the current account's claim history |
 | POST | `/api/public/claims/add` | Student | Create a claim with evidence and optional images |
-| POST | `/api/public/claims/view` | Student owner | Look up a claim using `claim_code` |
+| GET | `/api/public/claims/{id}` | Student owner | Retrieve one owned claim and its evidence |
 | GET | `/api/public/claims/images/{imageId}` | Student owner | Stream a claim image |
 | GET | `/api/public/claims/evidence-images/{imageId}` | Student owner | Stream a claim-evidence image |
 | GET | `/api/public/notifications` | Student | List notifications; optional `status=unread` or `status=read` |
@@ -65,6 +67,8 @@ Student ID images are available to reviewers while a registration is pending. Th
 
 At least one contact channel is required. The registration creates a `pending` account and returns HTTP 201 without a student session. Duplicate student numbers that are `pending` or `approved` and duplicate email addresses return HTTP 409.
 
+`phone_number` accepts the local Philippine mobile format (`09XXXXXXXXX`, for example `09170000101`) or the E.164 format (`+639XXXXXXXXX`, for example `+639170000101`). Digits, `+`, and hyphens are accepted, and the value is stored as entered. Use the same format when updating a profile and when providing contact details for a lost report.
+
 If the same student number belongs to a `rejected` registration, the request replaces that row instead of creating a new one. The row returns to `pending`, the password and contact details are updated, the previous student ID file is replaced, and `reviewed_by` and `reviewed_at` are cleared.
 
 `POST /api/public/auth/login` accepts JSON:
@@ -88,11 +92,13 @@ Successful login regenerates the session ID and stores the student session.
 
 `POST /api/public/lost-reports/add` accepts multipart or form data. Required fields are `category_id`, `location_id`, `title`, `description`, `date_lost`, and `time_lost`. `images` is an optional set of up to five images. The server generates `report_code` and takes `user_id` from the session.
 
-`POST /api/public/lost-reports/view` accepts `{ "report_code": "LR-2026-123456" }`. Only active reports owned by the current student are returned.
+`date_lost` and `time_lost` cannot be in the future. The check uses Philippine time (`Asia/Manila`). A date later than today returns HTTP 400. When the date is today, a time later than the current Philippine time also returns HTTP 400. Past dates and times are accepted.
 
-`POST /api/public/lost-reports/cancel` accepts the same body. It cancels an active report owned by the current student.
+`GET /api/public/lost-reports` returns the account's full lost-report history, including active, resolved, and cancelled reports. `GET /api/public/lost-reports/{id}` returns one owned report. The report ID must belong to the session account; another account's report returns HTTP 404.
 
-Potential-match lookup and deletion are restricted to the report owner. Deleting a match requires both the report code and the match ID.
+`PATCH /api/public/lost-reports/{id}/cancel` cancels an owned active report. The request takes no body. The report ID must belong to the session account.
+
+`GET /api/public/lost-reports/{id}/matches` lists potential matches for an owned report. `DELETE /api/public/lost-reports/{id}/matches/{matchId}` removes one match from that report. Both routes check report ownership and return HTTP 404 for another account's report. `report_code` stays in responses as a reference value only; public routes do not accept it.
 
 ### Claims and evidence
 
@@ -113,7 +119,7 @@ Example evidence array:
 ]
 ~~~
 
-`POST /api/public/claims/view` accepts `{ "claim_code": "CLM-2026-123456" }`. Only the owning student can view the claim and its evidence.
+`GET /api/public/claims` returns the account's full claim history with every status. `GET /api/public/claims/{id}` returns one owned claim, its evidence, and the claimed item. Another account's claim returns HTTP 404. `claim_code` stays in responses as a reference value only; public routes do not accept it.
 
 ## Admin API
 
@@ -233,8 +239,9 @@ Changing item or report fields that participate in matching refreshes stored mat
 
 - Route matching runs on the URL path without its query string. The item-search route parses query parameters as filters.
 - Services validate required fields, category and location references, dates and times, statuses, contact preferences, and ownership.
+- Lost-report and found-item dates and times cannot be later than the current Philippine time. Search filters still accept future dates for querying.
 - Missing records return JSON with HTTP 404. Validation errors use HTTP 400, missing sessions use 401, role failures use 403, and duplicate student numbers, emails, admin names, pending claims, or already-reviewed registrations use 409.
-- Student login returns HTTP 403 for `pending` and `rejected` accounts. `ac_reviewer` requests to non-review admin routes return HTTP 403.
+- Student login returns HTTP 403 for `pending` and `rejected` accounts. Every protected public route re-checks that the session account still exists and is `approved`; a stale session is cleared and returns 401 or 403. `ac_reviewer` requests to non-review admin routes return HTTP 403.
 - Successful creates use HTTP 201 where the service sets it. Other successful writes generally return a message and the updated record or count.
 - Image uploads accept JPEG, PNG, and WebP, at most 5 MB per file. A record supports up to five images. Student registration and replacement require exactly one student ID image.
 - Image responses set the stored MIME type, content length, `X-Content-Type-Options: nosniff`, and cache headers. Student ID, lost-report, claim, and evidence images are private; item images are public.

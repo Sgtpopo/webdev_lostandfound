@@ -176,6 +176,31 @@ class UserService {
         return RequestUtils::handleFindFailure($user) ?? $user;
     }
 
+    public function requireApprovedStudent(): ?array {
+        $userId = SessionUtils::currentUserId();
+
+        if ($userId === null) {
+            http_response_code(401);
+            return ['message' => 'Student authentication required.'];
+        }
+
+        $user = $this->userRepository->getById($userId);
+
+        if (!$user) {
+            SessionUtils::logoutUser();
+            http_response_code(401);
+            return ['message' => 'Your session is no longer valid. Please log in again.'];
+        }
+
+        if ($user['registration_status'] !== 'approved') {
+            SessionUtils::logoutUser();
+            http_response_code(403);
+            return ['message' => 'This account is not approved and cannot access student records.'];
+        }
+
+        return null;
+    }
+
     public function getAllUsers(): array {
         return $this->userRepository->getAll();
     }

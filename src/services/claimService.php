@@ -33,8 +33,14 @@ class ClaimService {
         return $this->imageService->attachImageUrls('claims', $claims, 'claim_id', 'public');
     }
 
-    public function getClaimById(int $id, string $surface = 'admin'): array {
+    public function getClaimById(int $id, string $surface = 'admin', ?int $userId = null): array {
         $claim = $this->claimRepository->getById($id);
+
+        if ($claim && $userId !== null && (int) $claim['user_id'] !== $userId) {
+            http_response_code(404);
+            return ['message' => 'Resource not found.'];
+        }
+
         $failure = RequestUtils::handleFindFailure($claim);
 
         if ($failure) return $failure;
@@ -211,17 +217,6 @@ class ClaimService {
         $response['claim'] = $this->getClaimById((int) $createdClaim['claim_id'], 'public');
 
         return $response;
-    }
-
-    public function getClaimByCode(string $code): array {
-        $claim = $this->claimRepository->getByCode($code);
-        $failure = RequestUtils::handleFindFailure($claim);
-
-        if ($failure) return $failure;
-
-        $claim = $this->imageService->attachImageUrls('claims', [$claim], 'claim_id', 'public')[0];
-        $claim['evidence'] = $this->claimEvidenceService->getEvidenceForClaim((int) $claim['claim_id'], 'public');
-        return $claim;
     }
 
     public function getEvidenceQuestions(): array {

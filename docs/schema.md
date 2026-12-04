@@ -33,7 +33,7 @@ Run scripts in order:
 - `full_name` VARCHAR(150) NOT NULL
 - `student_number` VARCHAR(50) NOT NULL UNIQUE
 - `email` VARCHAR(150) NULL
-- `phone_number` VARCHAR(50) NULL
+- `phone_number` VARCHAR(50) NULL (accepts `09XXXXXXXXX` or `+639XXXXXXXXX`; stored as entered)
 - `default_contact_pref` VARCHAR(10) NOT NULL DEFAULT `'email'` CHECK (`email` or `sms`)
 - `password` VARCHAR(255) NOT NULL (hash)
 - `registration_status` VARCHAR(20) NOT NULL DEFAULT `'pending'` CHECK (`pending`, `approved`, `rejected`)
@@ -62,8 +62,8 @@ Run scripts in order:
 - `location_id` INT NULL REFERENCES `locations(location_id)` ON DELETE SET NULL
 - `title` VARCHAR(255) NOT NULL
 - `description` TEXT NULL
-- `date_found` DATE NULL
-- `time_found` TIME NULL
+- `date_found` DATE NULL (application rejects dates later than today in `Asia/Manila`)
+- `time_found` TIME NULL (application rejects a later time when the date is today)
 - `status` VARCHAR(50) DEFAULT `'unclaimed'` CHECK (`unclaimed`, `claimed`, `archived`)
 - `logged_by` INT NULL REFERENCES `admins(admin_id)` ON DELETE SET NULL
 - `submitted_by` VARCHAR(150) NULL
@@ -74,11 +74,11 @@ Run scripts in order:
 - `user_id` INT NOT NULL REFERENCES `users(user_id)` ON DELETE CASCADE
 - `category_id` INT NULL REFERENCES `categories(category_id)` ON DELETE SET NULL
 - `location_id` INT NULL REFERENCES `locations(location_id)` ON DELETE SET NULL
-- `report_code` VARCHAR(50) NOT NULL UNIQUE
+- `report_code` VARCHAR(50) NOT NULL UNIQUE (reference value; public owner routes use `lost_report_id`)
 - `title` VARCHAR(255) NOT NULL
 - `description` TEXT NULL
-- `date_lost` DATE NULL
-- `time_lost` TIME NULL
+- `date_lost` DATE NULL (application rejects dates later than today in `Asia/Manila`)
+- `time_lost` TIME NULL (application rejects a later time when the date is today)
 - `status` VARCHAR(50) DEFAULT `'active'` CHECK (`active`, `resolved`, `cancelled`)
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 
@@ -86,7 +86,7 @@ Run scripts in order:
 - `claim_id` SERIAL PRIMARY KEY
 - `user_id` INT NOT NULL REFERENCES `users(user_id)` ON DELETE CASCADE
 - `item_id` INT NULL REFERENCES `items(item_id)` ON DELETE CASCADE
-- `claim_code` VARCHAR(50) NOT NULL UNIQUE
+- `claim_code` VARCHAR(50) NOT NULL UNIQUE (reference value; public owner routes use `claim_id`)
 - `status` VARCHAR(50) DEFAULT `'pending'` CHECK (`pending`, `approved`, `rejected`)
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `reviewed_by` INT NULL REFERENCES `admins(admin_id)` ON DELETE SET NULL

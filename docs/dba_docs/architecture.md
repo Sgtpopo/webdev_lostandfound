@@ -52,10 +52,12 @@ Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 - Reviewers can view the student ID image while a registration is pending. The image is purged after approval or rejection, and again after a claim is approved or rejected.
 - Administrators log in with their name and password. Admin accounts have the role `admin`, `ac_reviewer`, or `super_admin`. The `ac_reviewer` role is limited to registration review, student account viewing, and student ID images.
 - Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
-- `SessionUtils::requireUser()` protects student routes. `SessionUtils::requireAdmin()` protects the admin controller by default. The controller then limits `ac_reviewer` to the registration review, student list/detail, student ID image, and self-profile routes. `super_admin` is required for administrator management and settings.
+- `SessionUtils::requireUser()` checks for a student session. Protected public routes then call `UserService::requireApprovedStudent()`, which re-reads the account from `users`, clears stale sessions, and rejects accounts that are no longer `approved`. `SessionUtils::requireAdmin()` protects the admin controller by default. The controller then limits `ac_reviewer` to the registration review, student list/detail, student ID image, and self-profile routes. `super_admin` is required for administrator management and settings.
 - The single entry point shares PHP session storage across both route families. The namespaced keys prevent a student login from being treated as an admin login, or the reverse.
 
 The admin self-profile route cannot change the account role. The last `super_admin` cannot be demoted, and an administrator cannot remove their own Super Admin role.
+
+Student lost reports and claims are listed and opened by account. `GET /api/public/lost-reports` and `GET /api/public/claims` return the session account's history, while `GET /api/public/lost-reports/{id}` and `GET /api/public/claims/{id}` require ownership and return HTTP 404 for another account's record. Cancellation and potential-match routes use the report ID. `report_code` and `claim_code` remain reference values in responses but are not required by public routes.
 
 ## Request lifecycle
 
@@ -63,7 +65,7 @@ The admin self-profile route cannot change the account role. The last `super_adm
 2. `public/index.php` loads dependencies, selects the controller from the path, and opens the matching PostgreSQL PDO connection.
 3. The controller strips query parameters from the route path and checks session authorization for protected routes.
 4. Request data is read as JSON or multipart form data. Uploaded files are passed to the relevant service.
-5. The service validates fields and references, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
+5. The service validates fields and references, rejects future lost and found dates in Philippine time, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
 6. Repositories execute prepared SQL. The controller encodes the result as JSON or streams an image with its stored MIME type.
 
 Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
@@ -148,7 +150,8 @@ API key values are masked in settings responses. The database setting takes prec
 
 - Administrative routes require an admin session and role checks. Network restriction of the admin server is still recommended.
 - `ac_reviewer` accounts are restricted in the controller to registration review, student account viewing, student ID images, and self-profile routes. Treat them as trusted reviewers with access to sensitive student ID evidence.
-- Student ownership checks protect lost reports, claims, and their private images.
+- Student ownership checks protect lost reports, claims, and their private images. Account history and detail routes verify the current account and check ownership on every request.
+- Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Search filters do not apply this restriction.
 - The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
 - The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
 - Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.

@@ -1,4 +1,4 @@
-# Repository review December 2, 2026
+# Repository review December 4, 2026
 
 Source baseline: current working tree. This review summarizes the backend structure and identifies limitations that should remain visible in project documentation.
 
@@ -14,7 +14,7 @@ The root README documents the database scripts, bootstrap administrator, databas
 
 ### Authentication and sessions
 
-`SessionUtils` uses PHP native sessions with separate student and admin keys. Students authenticate with an email address or student number. Administrators authenticate with a name and password. The admin controller requires an admin session for every route except login and logout. Super Admin routes protect administrator management and settings.
+`SessionUtils` uses PHP native sessions with separate student and admin keys. Students authenticate with an email address or student number. Administrators authenticate with a name and password. The admin controller requires an admin session for every route except login and logout. Super Admin routes protect administrator management and settings. Protected public routes call `UserService::requireApprovedStudent()`, which re-reads the account, clears stale sessions, and rejects accounts that are no longer `approved`.
 
 The self-profile route prevents role changes. Administrator name uniqueness is enforced in `AdminService`, not by a database constraint. The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
@@ -24,7 +24,9 @@ The self-profile route prevents role changes. Administrator name uniqueness is e
 
 ### Ownership and image access
 
-Lost-report lookup, cancellation, matches, claims, and claim images are checked against the signed-in student. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
+Lost-report and claim history, detail, cancellation, matches, and claim images are checked against the signed-in student. Public owner routes use IDs, not `report_code` or `claim_code`. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
+
+Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Phone numbers accept `09XXXXXXXXX` and `+639XXXXXXXXX` input and are stored as entered.
 
 ### Claim evidence
 

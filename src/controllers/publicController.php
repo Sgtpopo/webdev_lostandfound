@@ -53,7 +53,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/auth/me') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -64,7 +64,7 @@ class PublicController {
         }
 
         if ($method === 'PATCH' && $path === '/api/public/auth/profile') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -78,7 +78,7 @@ class PublicController {
         }
 
         if ($method === 'POST' && $path === '/api/public/auth/student-id') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -92,7 +92,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/auth/student-id') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -118,7 +118,7 @@ class PublicController {
 
         // Lost report endpoints-------------------------------------
         if ($method === 'POST' && $path === '/api/public/lost-reports/add') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -133,7 +133,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/lost-reports') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -143,68 +143,60 @@ class PublicController {
             return;
         }
 
-        if ($method === 'POST' && $path === '/api/public/lost-reports/view') {
-            $authError = SessionUtils::requireUser();
+        if ($method === 'GET' && preg_match('#^/api/public/lost-reports/([0-9]+)$#', $path, $reportRoute)) {
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
             }
 
-            $body = RequestUtils::getRequestBody();
-            $reportCode = $body['report_code'] ?? null;
-
-            if (!is_string($reportCode) || trim($reportCode) === '') {
-                http_response_code(400);
-                echo json_encode(['message' => 'A valid report_code is required.']);
-                return;
-            }
-
-            $report = $this->lostReportService->getLostReportByCode(trim($reportCode));
-
-            if (isset($report['user_id']) && (int) $report['user_id'] !== SessionUtils::currentUserId()) {
-                http_response_code(404);
-                echo json_encode(['message' => 'Active lost report not found.']);
-                return;
-            }
-
-            echo json_encode($report);
-            return;
-        }
-
-        if ($method === 'POST' && $path === '/api/public/lost-reports/cancel') {
-            $authError = SessionUtils::requireUser();
-            if ($authError) {
-                echo json_encode($authError);
-                return;
-            }
-
-            $body = RequestUtils::getRequestBody();
-            $reportCode = $body['report_code'] ?? null;
-
-            if (!is_string($reportCode) || trim($reportCode) === '') {
-                http_response_code(400);
-                echo json_encode(['message' => 'A valid report_code is required.']);
-                return;
-            }
-
-            echo json_encode($this->lostReportService->cancelLostReportByCode(
-                $reportCode,
+            echo json_encode($this->lostReportService->getMyLostReportById(
+                (int) $reportRoute[1],
                 SessionUtils::currentUserId()
             ));
             return;
         }
 
-        
-        //Potential match endpoints-------------------------------------
-        if ($method === 'DELETE' && preg_match('#^/api/public/lost-reports/matches/([^/]+)/([0-9]+)$#', $path, $matchRoute)) {
-            $authError = SessionUtils::requireUser();
+        if ($method === 'PATCH' && preg_match('#^/api/public/lost-reports/([0-9]+)/cancel$#', $path, $cancelRoute)) {
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
             }
 
-            $result = $this->potentialMatchService->deleteByReportCodeAndMatchId(
-                rawurldecode($matchRoute[1]),
+            echo json_encode($this->lostReportService->cancelLostReportById(
+                (int) $cancelRoute[1],
+                SessionUtils::currentUserId()
+            ));
+            return;
+        }
+
+
+        //Potential match endpoints-------------------------------------
+        if ($method === 'GET' && preg_match('#^/api/public/lost-reports/([0-9]+)/matches$#', $path, $matchesRoute)) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
+            echo json_encode($this->potentialMatchService->getPotentialMatchesByReportId(
+                (int) $matchesRoute[1],
+                SessionUtils::currentUserId(),
+                'public'
+            ));
+            return;
+        }
+
+        if ($method === 'DELETE' && preg_match('#^/api/public/lost-reports/([0-9]+)/matches/([0-9]+)$#', $path, $matchRoute)) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
+            $result = $this->potentialMatchService->deleteByReportIdAndMatchId(
+                (int) $matchRoute[1],
                 (int) $matchRoute[2],
                 SessionUtils::currentUserId()
             );
@@ -217,22 +209,6 @@ class PublicController {
             return;
         }
 
-        if ($method === 'GET' && str_starts_with($path, '/api/public/lost-reports/matches/')) {
-            $authError = SessionUtils::requireUser();
-            if ($authError) {
-                echo json_encode($authError);
-                return;
-            }
-
-            $reportCode = rawurldecode(str_replace('/api/public/lost-reports/matches/', '', $path));
-            echo json_encode($this->potentialMatchService->getPotentialMatchesByReportCode(
-                $reportCode,
-                SessionUtils::currentUserId(),
-                'public'
-            ));
-            return;
-        }
-
 
         // Claim endpoints-------------------------------------
         if ($method === 'GET' && $path === '/api/public/claims/evidence-questions') {
@@ -241,7 +217,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/claims') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -252,7 +228,7 @@ class PublicController {
         }
 
         if ($method === 'POST' && $path === '/api/public/claims/add') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -267,40 +243,8 @@ class PublicController {
             return;
         }
 
-        if ($method === 'POST' && $path === '/api/public/claims/view') {
-            $authError = SessionUtils::requireUser();
-            if ($authError) {
-                echo json_encode($authError);
-                return;
-            }
-
-            $body = RequestUtils::getRequestBody();
-            $claimCode = $body['claim_code'] ?? null;
-
-            if (!is_string($claimCode) || trim($claimCode) === '') {
-                http_response_code(400);
-                echo json_encode(['message' => 'A valid claim_code is required.']);
-                return;
-            }
-
-            $claim = $this->claimService->getClaimByCode(trim($claimCode));
-
-            if (isset($claim['user_id']) && (int) $claim['user_id'] !== SessionUtils::currentUserId()) {
-                http_response_code(404);
-                echo json_encode(['message' => 'Resource not found.']);
-                return;
-            }
-
-            if (isset($claim['item_id'])) {
-                $claim['claimed_item'] = $this->itemService->getItemById((int) $claim['item_id'], 'public');
-            }
-
-            echo json_encode($claim);
-            return;
-        }
-
         if ($method === 'GET' && str_starts_with($path, '/api/public/claims/images/')) {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -313,7 +257,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && str_starts_with($path, '/api/public/claims/evidence-images/')) {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -325,10 +269,31 @@ class PublicController {
             return;
         }
 
+        if ($method === 'GET' && preg_match('#^/api/public/claims/([0-9]+)$#', $path, $claimRoute)) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
+            $claim = $this->claimService->getClaimById(
+                (int) $claimRoute[1],
+                'public',
+                SessionUtils::currentUserId()
+            );
+
+            if (isset($claim['item_id'])) {
+                $claim['claimed_item'] = $this->itemService->getItemById((int) $claim['item_id'], 'public');
+            }
+
+            echo json_encode($claim);
+            return;
+        }
+
 
         // Notification endpoints-------------------------------------
         if ($method === 'GET' && $path === '/api/public/notifications') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -343,7 +308,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/notifications/unread-count') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -354,7 +319,7 @@ class PublicController {
         }
 
         if ($method === 'PATCH' && $path === '/api/public/notifications/read-all') {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -365,7 +330,7 @@ class PublicController {
         }
 
         if ($method === 'PATCH' && preg_match('#^/api/public/notifications/read/([0-9]+)$#', $path, $notificationRoute)) {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -392,7 +357,7 @@ class PublicController {
         }
 
         if ($method === 'GET' && str_starts_with($path, '/api/public/lost-reports/images/')) {
-            $authError = SessionUtils::requireUser();
+            $authError = $this->requireStudent();
             if ($authError) {
                 echo json_encode($authError);
                 return;
@@ -435,6 +400,10 @@ class PublicController {
 
         http_response_code(404);
         echo json_encode(['error' => 'Public endpoint not found']);
+    }
+
+    private function requireStudent(): ?array {
+        return $this->userService->requireApprovedStudent();
     }
 
     private function sendImage(string $entityType, int $imageId): void {

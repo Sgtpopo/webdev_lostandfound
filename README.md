@@ -152,7 +152,10 @@ The same server also serves the administrative API under `/api/admin/`. The admi
 - Students register with a name, student number, contact details, password, and exactly one student ID image. The account is created as `pending` and cannot log in until an administrator or account reviewer approves it. Login accepts an email address or student number.
 - Approval and rejection notices are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number.
 - The student ID image is available to reviewers while a registration is pending. It is deleted from storage and the database after the registration is approved or rejected, and again after a claim is approved or rejected.
-- Students can create and view only their own lost reports and claims. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
+- Students can create and view only their own lost reports and claims. History and detail routes are tied to the signed-in account, and report cancellation and matches use the report ID. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
+- Protected public routes re-check the account before returning student data. A deleted account clears the session and returns 401; an account that is no longer `approved` clears the session and returns 403.
+- Email and phone details are stored as entered. Phone numbers accept `09XXXXXXXXX` or `+639XXXXXXXXX`; see the API reference for the exact examples.
+- Lost-report and found-item dates and times cannot be later than the current time in `Asia/Manila`.
 - Administrators log in with their name and password. Roles are `admin`, `ac_reviewer`, and `super_admin`.
 - The `ac_reviewer` role can review student registrations, view student accounts and ID images, and manage its own profile. It cannot review claims, manage items, change settings, or manage administrators.
 - Administrator management and integration settings require `super_admin`.

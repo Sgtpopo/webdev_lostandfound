@@ -1,6 +1,6 @@
 # Development history and verification notes
 
-Documentation reviewed December 2, 2026 against the working tree. This page records repository milestones and implementation visible in source. It does not claim that every workflow has passed end-to-end testing.
+Documentation reviewed December 4, 2026 against the working tree. This page records repository milestones and implementation visible in source. It does not claim that every workflow has passed end-to-end testing.
 
 ## Repository milestones
 
@@ -15,12 +15,13 @@ Documentation reviewed December 2, 2026 against the working tree. This page reco
 | November 5 | README setup revisions | Root setup guide updated for public and admin interfaces on ports 8000 and 8001 |
 | December 2 | Backend expansion | New sixteen-table schema, student and admin authentication, profiles, student ID images, locations, claim evidence, notifications, settings, image ownership, and semantic matching placeholders |
 | December 3 | Privacy purge and single entry point | Student ID images are purged after registration review and claim handling; `public/index.php` now serves both API families |
+| December 4 | Account history and validation guards | Public report and claim routes use account IDs instead of codes; protected routes re-check approved accounts; future lost and found dates are rejected in `Asia/Manila` |
 
 ## Current implementation
 
 The repository includes public and admin HTML/JavaScript interfaces; PHP controllers, services, repositories, and entities; a PostgreSQL schema for accounts, items, lost reports, claims, evidence, potential matches, images, settings, notifications, categories, and locations; image upload and local file storage; report and claim tracking; potential-match generation and removal; and TextBee/EmailJS integration.
 
-The public controller supports registration, login, logout, profile management, student ID images, found-item browsing and search, categories, locations, lost-report creation and ownership-scoped tracking/cancellation, potential-match listing and removal, claim creation and ownership-scoped viewing, claim evidence, notifications, and private image access.
+The public controller supports registration, login, logout, profile management, student ID images, found-item browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and private image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
 
 The admin controller supports administrator login and roles, dashboard counts, administrator management, settings, student account and student ID viewing, item management and images, lost-report management and matches, claim review and evidence images, locations, categories, and SMS gateway diagnostics.
 

@@ -55,6 +55,9 @@ class ItemService {
         $validationError = RequestUtils::validateDateTimeFields($data);
         if ($validationError) return $validationError;
 
+        $validationError = RequestUtils::validateNoFutureDateTimeFields($data);
+        if ($validationError) return $validationError;
+
         try {
             $validatedUploads = $this->imageService->validateUploads($uploads);
         } catch (InvalidArgumentException $error) {
@@ -181,6 +184,9 @@ class ItemService {
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateDateTimeFields($data);
+        if ($validationError) return $validationError;
+
+        $validationError = RequestUtils::validateNoFutureDateTimeFields($data, $item);
         if ($validationError) return $validationError;
 
         if (isset($data['category_id'])) {

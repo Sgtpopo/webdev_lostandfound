@@ -34,6 +34,17 @@ class LostReportService {
         return $this->imageService->attachImageUrls('lost-reports', $reports, 'lost_report_id', 'public');
     }
 
+    public function getMyLostReportById(int $reportId, int $userId): array {
+        $report = $this->lostReportRepository->getById($reportId);
+
+        if (!$report || (int) $report['user_id'] !== $userId) {
+            http_response_code(404);
+            return ['message' => 'Lost report not found.'];
+        }
+
+        return $this->imageService->attachImageUrls('lost-reports', [$report], 'lost_report_id', 'public')[0];
+    }
+
     public function getLostReportById(int $id): array {
         $success = $this->lostReportRepository->getById($id);
         $failure = RequestUtils::handleFindFailure($success);
@@ -66,6 +77,9 @@ class LostReportService {
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateDateTimeFields($data);
+        if ($validationError) return $validationError;
+
+        $validationError = RequestUtils::validateNoFutureDateTimeFields($data, $report);
         if ($validationError) return $validationError;
 
         if (isset($data['category_id'])) {
@@ -137,6 +151,9 @@ class LostReportService {
         if ($validationError) return $validationError;
 
         $validationError = RequestUtils::validateDateTimeFields($data);
+        if ($validationError) return $validationError;
+
+        $validationError = RequestUtils::validateNoFutureDateTimeFields($data);
         if ($validationError) return $validationError;
 
         try {
@@ -211,21 +228,6 @@ class LostReportService {
         return $response;
     }
     
-    public function getLostReportByCode(string $code): array {
-        $success = $this->lostReportRepository->getByCode($code);
-        
-        if ($success && $success['status'] !== 'active') {
-            http_response_code(404);
-            return ['message' => 'Active lost report not found.'];
-        }
-
-        $failure = RequestUtils::handleFindFailure($success);
-
-        if ($failure) return $failure;
-
-        return $this->imageService->attachImageUrls('lost-reports', [$success], 'lost_report_id', 'public')[0];
-    }
-
     public function getLostReportImageFile(int $imageId, int $userId): array|false {
         $report = $this->lostReportRepository->getByImageId($imageId);
 
@@ -234,21 +236,6 @@ class LostReportService {
         }
 
         return $this->imageService->getImageFile('lost-reports', $imageId);
-    }
-
-    public function cancelLostReportByCode(string $code, int $userId): array {
-        $report = $this->lostReportRepository->getByCode($code);
-
-        if (
-            !$report ||
-            $report['status'] !== 'active' ||
-            (int) $report['user_id'] !== $userId
-        ) {
-            http_response_code(404);
-            return ['message' => 'Active lost report not found.'];
-        }
-
-        return $this->updateLostReport((int) $report['lost_report_id'], ['status' => 'cancelled']);
     }
 
     public function cancelLostReportById(int $reportId, int $userId): array {

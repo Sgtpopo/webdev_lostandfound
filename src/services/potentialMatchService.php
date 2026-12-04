@@ -69,6 +69,43 @@ class PotentialMatchService {
         return ['message' => 'Potential match removed successfully.'];
     }
 
+    public function getPotentialMatchesByReportId(int $reportId, ?int $userId = null, string $surface = 'admin'): array {
+        $report = $this->lostReportRepository->getById($reportId);
+        $failure = RequestUtils::handleFindFailure($report);
+
+        if ($failure) {
+            return $failure;
+        }
+
+        if ($userId !== null && (int) $report['user_id'] !== $userId) {
+            http_response_code(404);
+            return ['message' => 'Resource not found.'];
+        }
+
+        $matches = $this->potentialMatchRepository->getByReportId($reportId);
+        return $this->imageService->attachImageUrls('items', $matches, 'item_id', $surface);
+    }
+
+    public function deleteByReportIdAndMatchId(int $reportId, int $matchId, ?int $userId = null): array {
+        $report = $this->lostReportRepository->getById($reportId);
+        $failure = RequestUtils::handleFindFailure($report);
+
+        if ($failure) {
+            return $failure;
+        }
+
+        if ($userId !== null && (int) $report['user_id'] !== $userId) {
+            http_response_code(404);
+            return ['message' => 'Resource not found.'];
+        }
+
+        if (!$this->potentialMatchRepository->deleteByIdAndReportId($matchId, $reportId)) {
+            return ['message' => 'Potential match not found.'];
+        }
+
+        return ['message' => 'Potential match removed successfully.'];
+    }
+
     public function deleteByReportId(int $reportId): void {
         $this->potentialMatchRepository->deleteByReportId($reportId);
     }

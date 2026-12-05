@@ -24,7 +24,7 @@ The self-profile route prevents role changes. Administrator name uniqueness is e
 
 ### Ownership and image access
 
-Lost-report and claim history, detail, cancellation, matches, and claim images are checked against the signed-in student. Public owner routes use IDs, not `report_code` or `claim_code`. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
+Lost-report and claim history, detail, cancellation, matches, and claim images are checked against the signed-in student. Public owner routes use IDs, not `report_code` or `claim_code`. Catalog browsing, item images, categories, locations, and evidence questions require an approved student session. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
 
 Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Phone numbers accept `09XXXXXXXXX` and `+639XXXXXXXXX` input and are stored as entered.
 

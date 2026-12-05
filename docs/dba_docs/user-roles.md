@@ -6,8 +6,8 @@ PUP-SPOT has a single HTTP entry point with separate public and administrative r
 
 | Role | Responsibilities | Access |
 | --- | --- | --- |
-| Guest | Browse unclaimed found items, categories, and locations; submit a student registration | Public read routes and registration |
-| Student | Manage profile, submit lost reports, view account report and claim history, submit claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and private images |
+| Guest | Submit a student registration and use the password reset flow | Guest auth routes and registration |
+| Student | Browse the found-item catalog and supporting lookups, manage profile, submit lost reports, view account report and claim history, submit claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and images |
 | Account Reviewer (`ac_reviewer`) | Review student registrations and student ID images; view all student accounts; view dashboard counts | Registration review, student list/detail, student ID images, own admin profile |
 | Administrator (`admin`) | Manage found items, review lost reports and claims, review student registrations, view student accounts and ID images, view dashboard counts | Admin API routes except administrator management and settings |
 | Super Administrator (`super_admin`) | All administrator work plus administrator account management and integration settings | Admin API routes plus `super_admin` routes |
@@ -39,7 +39,7 @@ Lost-report and found-item dates and times cannot be later than the current time
 
 ## Route protection
 
-- Public browsing, category, location, and evidence-question routes are open.
+- Catalog browsing, item images, search, categories, locations, and evidence questions require an approved student session.
 - Lost-report creation, account history, report detail, cancellation, match lists, and match deletion require an approved student session. Detail, cancellation, and match routes are limited to the report owner.
 - Claim creation, account claim history, claim detail, claim images, evidence images, notifications, profile changes, and student ID access require an approved student session. Claim detail and images are limited to the claim owner.
 - Public routes do not accept `report_code` or `claim_code` for owner lookups. The codes remain reference values in responses.

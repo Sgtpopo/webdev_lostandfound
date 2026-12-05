@@ -20,7 +20,7 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 
 ## Current system at a glance
 
-- Public routes: browsing and search, student registration and login, profile management, student ID upload, account-based lost-report history and cancellation, potential matches, account-based claim history, claims with ownership evidence, notifications, categories, and locations.
+- Public routes: student registration and login, password reset, approved-student catalog browsing and search, profile management, student ID upload, account-based lost-report history and cancellation, potential matches, account-based claim history, claims with ownership evidence, notifications, categories, and locations.
 - Admin routes: administrator login and roles, dashboard counts, item management, lost-report review, claim review, student account and ID image viewing, locations, integration settings, and SMS gateway diagnostics.
 - Backend: native PHP using PDO and PostgreSQL, organized into controllers, services, repositories, entities, integrations, and utilities.
 - Accounts: student passwords and administrator passwords use `password_hash()` and `password_verify()`. Sessions use PHP native sessions with namespaced student and admin keys. Protected public routes re-check that the account exists and is still `approved`.

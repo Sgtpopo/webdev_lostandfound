@@ -27,13 +27,13 @@ Every protected public route re-checks the student session against the `users` t
 | PATCH | `/api/public/auth/profile` | Student | Update name, student number, contact details, contact preference, or password |
 | POST | `/api/public/auth/student-id` | Student | Upload or replace the student ID image |
 | GET | `/api/public/auth/student-id` | Student | Stream the current student's ID image |
-| GET | `/api/public/items` | Public | List unclaimed found items |
-| GET | `/api/public/items/search` | Public | Search or filter unclaimed found items |
-| GET | `/api/public/items/images/{imageId}` | Public | Stream a found-item image |
-| GET | `/api/public/categories` | Public | List categories |
-| GET | `/api/public/categories/{id}` | Public | Retrieve one category |
-| GET | `/api/public/locations` | Public | List locations |
-| GET | `/api/public/locations/{id}` | Public | Retrieve one location |
+| GET | `/api/public/items` | Student | List unclaimed found items |
+| GET | `/api/public/items/search` | Student | Search or filter unclaimed found items |
+| GET | `/api/public/items/images/{imageId}` | Student | Stream a found-item image |
+| GET | `/api/public/categories` | Student | List categories |
+| GET | `/api/public/categories/{id}` | Student | Retrieve one category |
+| GET | `/api/public/locations` | Student | List locations |
+| GET | `/api/public/locations/{id}` | Student | Retrieve one location |
 | POST | `/api/public/lost-reports/add` | Student | Create a lost report, optionally with images |
 | GET | `/api/public/lost-reports` | Student | List the current account's lost-report history |
 | GET | `/api/public/lost-reports/{id}` | Student owner | Retrieve one owned report |
@@ -41,7 +41,7 @@ Every protected public route re-checks the student session against the `users` t
 | GET | `/api/public/lost-reports/{id}/matches` | Student owner | List potential matches for an owned report |
 | DELETE | `/api/public/lost-reports/{id}/matches/{matchId}` | Student owner | Remove a match from an owned report |
 | GET | `/api/public/lost-reports/images/{imageId}` | Student owner | Stream a lost-report image |
-| GET | `/api/public/claims/evidence-questions` | Public | List the six ownership questions |
+| GET | `/api/public/claims/evidence-questions` | Student | List the six ownership questions |
 | GET | `/api/public/claims` | Student | List the current account's claim history |
 | POST | `/api/public/claims/add` | Student | Create a claim with evidence and optional images |
 | GET | `/api/public/claims/{id}` | Student owner | Retrieve one owned claim and its evidence |

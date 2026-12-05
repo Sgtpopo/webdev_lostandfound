@@ -115,12 +115,23 @@ It listens on `127.0.0.1:8100`, exposes `GET /health`, and scores pairs through 
 
 ## Quick checks
 
-Check the public API:
+The catalog requires an approved student session, so this check should return HTTP 401:
 
 ~~~bash
-curl http://127.0.0.1:8000/api/public/items
-curl http://127.0.0.1:8000/api/public/categories
-curl http://127.0.0.1:8000/api/public/locations
+curl -i http://127.0.0.1:8000/api/public/items
+~~~
+
+Log in as an approved student, keep the session cookie, then check the catalog:
+
+~~~bash
+curl -i -c /tmp/pupspot-student.cookies \
+  -H 'Content-Type: application/json' \
+  -d '{"identifier":"DEMO-2024-001","password":"Demo123!"}' \
+  http://127.0.0.1:8000/api/public/auth/login
+
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/items
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/categories
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/locations
 ~~~
 
 Check the admin API before login, which should return HTTP 401:

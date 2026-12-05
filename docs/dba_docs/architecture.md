@@ -69,7 +69,7 @@ Student lost reports and claims are listed and opened by account. `GET /api/publ
 5. The service validates fields and references, rejects future lost and found dates in Philippine time, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
 6. Repositories execute prepared SQL. The controller encodes the result as JSON or streams an image with its stored MIME type.
 
-Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
+Catalog item images require an approved student session. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
 
 ## Database model
 
@@ -93,7 +93,7 @@ Potential matches are unique per report and item. `potential_matches.semantic_sc
 
 | Type | Table | Storage folder | Access |
 | --- | --- | --- | --- |
-| `items` | `item_images` | `storage/items/` | Public |
+| `items` | `item_images` | `storage/items/` | Approved student, admin |
 | `lost-reports` | `lost_report_images` | `storage/lost-reports/` | Owner student, admin |
 | `claims` | `claim_images` | `storage/claims/` | Owner student, admin |
 | `claim-evidence` | `claim_evidence_images` | `storage/claim-evidence/` | Owner student, admin |

@@ -17,12 +17,13 @@ Documentation reviewed December 5, 2026 against the working tree. This page reco
 | December 3 | Privacy purge and single entry point | Student ID images are purged after registration review and claim handling; `public/index.php` now serves both API families |
 | December 4 | Account history and validation guards | Public report and claim routes use account IDs instead of codes; protected routes re-check approved accounts; future lost and found dates are rejected in `Asia/Manila` |
 | December 5 | Password reset by contact channel | Single-use six-digit reset codes are delivered by EmailJS or TextBee, stored as SHA-256 hashes, expire after 10 minutes, and are consumed through the public auth routes |
+| December 5 | Catalog restricted to students | Found-item browsing, search, item images, categories, locations, and evidence questions now require an approved student session |
 
 ## Current implementation
 
 The repository includes public and admin HTML/JavaScript interfaces; PHP controllers, services, repositories, and entities; a PostgreSQL schema for accounts, items, lost reports, claims, evidence, potential matches, images, settings, notifications, categories, and locations; image upload and local file storage; report and claim tracking; potential-match generation and removal; and TextBee/EmailJS integration.
 
-The public controller supports registration, login, logout, password reset by emailed or texted code, profile management, student ID images, found-item browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and private image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
+The public controller supports registration, login, logout, password reset by emailed or texted code, profile management, student ID images, approved-student catalog browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
 
 The admin controller supports administrator login and roles, dashboard counts, administrator management, settings, student account and student ID viewing, item management and images, lost-report management and matches, claim review and evidence images, locations, categories, and SMS gateway diagnostics.
 

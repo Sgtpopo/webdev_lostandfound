@@ -42,7 +42,7 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 
 ### Semantic matching service
 
-`src/integrations/semanticMatchClient.php` calls `POST /score` only when `SEMANTIC_SERVICE_URL` is configured. It falls back to the rule-based score when the service is unavailable or returns invalid data. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, encodes with the E5 prefixes, and returns a 0-100 score plus diagnostic components.
+`src/integrations/semanticMatchClient.php` checks `GET /health` and calls `POST /score`; it throws `SemanticMatchException` when the service is unavailable or returns invalid data, and the write returns HTTP 503. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, encodes with the E5 prefixes, and returns a 0-100 score plus diagnostic components.
 
 ### Image uploads
 

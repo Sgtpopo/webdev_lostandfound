@@ -142,13 +142,13 @@ uv pip install --python semantic_service/.venv/bin/python -r semantic_service/re
 semantic_service/.venv/bin/python semantic_service/main.py
 ```
 
-Then point the PHP client at it:
+The PHP client uses this address by default:
 
 ```ini
 SEMANTIC_SERVICE_URL=http://127.0.0.1:8100
 ```
 
-Leave it unset to keep the rule-based fallback only. If the service is stopped or returns an invalid response, the backend falls back automatically. See `semantic_service/README.md` for the contract, scoring weights, and environment variables.
+The client already defaults to this address, so set it in `.env` only if the service runs elsewhere. Matching requires the service: if it is stopped or returns an invalid response, write operations that trigger matching return HTTP 503 instead of storing a different algorithm's score. See `semantic_service/README.md` for the contract, scoring weights, and environment variables.
 
 ## 5. Run the application locally
 
@@ -215,4 +215,4 @@ Admin authentication and role checks are required, and password reset uses singl
 | Student registration fails | Provide a unique student number, one valid ID image, and a contact method matching the preference |
 | Images fail to upload | Check PHP upload limits, the JPEG/PNG/WebP rule, the 5 MB limit, and `storage/` permissions |
 | Notifications are not sent | Check TextBee and EmailJS settings in the admin page or `.env` |
-| Semantic score is not used | Start the service, check `GET /health`, and confirm `SEMANTIC_SERVICE_URL`; the rule-based score is used when it is unreachable |
+| Semantic score is not used | Start the service and check `GET /health`; matching endpoints return HTTP 503 when the service is unreachable |

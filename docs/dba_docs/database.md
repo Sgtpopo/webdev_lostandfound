@@ -39,7 +39,7 @@ This schema is a fresh development rewrite. There is no migration script for the
 - `claims.status` is `pending`, `approved`, or `rejected` and defaults to `pending`. `reviewed_by` and `reviewed_at` are set when the claim leaves `pending`.
 - `claim_evidence.question_id` is limited to 1 through 6. The labels live in `ClaimEvidenceService`, not in a lookup table.
 - `claim_evidence` has `UNIQUE (claim_id, question_id)`, so a student can answer each question once per claim.
-- `potential_matches.semantic_score` is a `NUMERIC(5, 2)` from 0 to 100. It stores the final score from the semantic client or the rule-based fallback.
+- `potential_matches.semantic_score` is a `NUMERIC(5, 2)` from 0 to 100. It stores the score returned by the semantic matching service.
 - `potential_matches` has `UNIQUE (report_id, item_id)`. Repeated matching updates the existing pair instead of adding a duplicate.
 - `student_id_images.user_id` is unique, so each student has one current ID image. Replacing it updates the existing row and removes the old file.
 - `settings.settings_key` is unique. Secret values are masked in settings API responses.
@@ -135,4 +135,4 @@ Student ID images are temporary review evidence. `AccountReviewService` purges t
 
 ## Matching data
 
-`PotentialMatchService` writes the final score to `potential_matches.semantic_score`. The rule-based fallback uses title, description, category, location, and date with a threshold of 60. When `SEMANTIC_SERVICE_URL` is configured, the same fields are scored by the multilingual-e5-small service; when it is unset or unavailable, the fallback score is stored. See [architecture](architecture.md) for the score weights and semantic contract.
+`PotentialMatchService` writes the score to `potential_matches.semantic_score`. The multilingual-e5-small service scores title, description, category, location, and date, and PHP stores a match only when the score is 60 or higher. Matching requires the service; if it is unavailable, the write returns HTTP 503 and no score is stored. See [architecture](architecture.md) for the score weights and semantic contract.

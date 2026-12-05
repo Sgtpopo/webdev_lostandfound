@@ -4,11 +4,14 @@
  * Client for the local semantic matching service in semantic_service/.
  *
  * The service loads intfloat/multilingual-e5-small and returns a final
- * 0-100 score for a lost report and found item pair. When
- * SEMANTIC_SERVICE_URL is not configured or the service is unreachable,
- * score() returns null and the rule-based similarity is used as a fallback.
+ * 0-100 score for a lost report and found item pair. Matching requires the
+ * service, so failures throw SemanticMatchException instead of silently
+ * falling back to another algorithm. The base URL defaults to the local
+ * service and can be overridden with SEMANTIC_SERVICE_URL.
  */
 class SemanticMatchClient {
+    private const DEFAULT_BASE_URL = 'http://127.0.0.1:8100';
+
     private ?PDO $connection;
     private ?string $baseUrl = null;
     private bool $initialized = false;
@@ -24,9 +27,11 @@ class SemanticMatchClient {
 
         $this->initialized = true;
         $config = new IntegrationConfig($this->connection);
-        $baseUrl = $config->get('semantic_service_url', 'SEMANTIC_SERVICE_URL');
+        $baseUrl = $config->get('semantic_service_url', 'SEMANTIC_SERVICE_URL', self::DEFAULT_BASE_URL);
 
-        $this->baseUrl = $baseUrl !== null ? rtrim($baseUrl, '/') : null;
+        $this->baseUrl = $baseUrl !== null && trim($baseUrl) !== ''
+            ? rtrim($baseUrl, '/')
+            : self::DEFAULT_BASE_URL;
     }
 
     public function isEnabled(): bool {
@@ -34,9 +39,56 @@ class SemanticMatchClient {
         return $this->baseUrl !== null && $this->baseUrl !== '';
     }
 
-    public function score(array $lostReport, array $item): ?float {
+    public function isHealthy(): bool {
         if (!$this->isEnabled()) {
-            return null;
+            return false;
+        }
+
+        $ch = curl_init($this->baseUrl . '/health');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 1,
+            CURLOPT_TIMEOUT => 2
+        ]);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+
+        if ($response === false || $httpCode < 200 || $httpCode >= 300) {
+            error_log(sprintf(
+                '[semantic] health check failed: http=%d error=%s',
+                $httpCode,
+                $error !== '' ? $error : 'none'
+            ));
+            return false;
+        }
+
+        $data = json_decode($response, true);
+        return is_array($data) && ($data['status'] ?? null) === 'ok';
+    }
+
+    /**
+     * Fail fast before a matching pass starts.
+     *
+     * @throws SemanticMatchException when the service is not configured or unhealthy.
+     */
+    public function assertAvailable(): void {
+        if (!$this->isEnabled()) {
+            throw new SemanticMatchException('Semantic matching service URL is not configured.');
+        }
+
+        if (!$this->isHealthy()) {
+            throw new SemanticMatchException('Semantic matching service is unavailable.');
+        }
+    }
+
+    /**
+     * @throws SemanticMatchException when the service cannot return a valid score.
+     */
+    public function score(array $lostReport, array $item): float {
+        if (!$this->isEnabled()) {
+            throw new SemanticMatchException('Semantic matching service URL is not configured.');
         }
 
         $payload = [
@@ -68,17 +120,24 @@ class SemanticMatchClient {
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
 
         if ($response === false || $httpCode < 200 || $httpCode >= 300) {
-            error_log('Semantic matching service is unavailable.');
-            return null;
+            $message = sprintf(
+                'Semantic matching service request failed: http=%d error=%s',
+                $httpCode,
+                $error !== '' ? $error : 'none'
+            );
+            error_log('[semantic] ' . $message);
+            throw new SemanticMatchException($message);
         }
 
         $data = json_decode($response, true);
 
         if (!is_array($data) || !isset($data['score']) || !is_numeric($data['score'])) {
-            error_log('Semantic matching service returned an invalid response.');
-            return null;
+            $message = 'Semantic matching service returned an invalid response.';
+            error_log('[semantic] ' . $message);
+            throw new SemanticMatchException($message);
         }
 
         return max(0, min(100, (float) $data['score']));

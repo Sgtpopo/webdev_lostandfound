@@ -5,7 +5,7 @@ Local HTTP service that scores a lost report against a found item using
 The PHP backend calls it through `src/integrations/semanticMatchClient.php` and
 stores the result in `potential_matches.semantic_score`.
 
-For the full design, scoring math, fallback behavior, and known limits, see
+For the full design, scoring math, failure behavior, and known limits, see
 [docs/dba_docs/semantic-matching.md](../docs/dba_docs/semantic-matching.md).
 
 The model is multilingual, covers Tagalog, and runs on CPU. It is downloaded
@@ -34,15 +34,16 @@ semantic_service/.venv/bin/python semantic_service/main.py
 
 By default it binds `127.0.0.1:8100`, loads the model once, and stays running.
 Expect about 1 GB of RAM for the loaded model and PyTorch runtime.
-Then set this in `.env`:
+The PHP client defaults to that address, so set this in `.env` only if the
+service runs elsewhere:
 
 ```ini
 SEMANTIC_SERVICE_URL=http://127.0.0.1:8100
 ```
 
-Leave `SEMANTIC_SERVICE_URL` empty to keep the rule-based fallback. If the
-service is stopped, times out, or returns an invalid response, the PHP client
-returns `null` and the fallback is used automatically.
+Matching requires the service. If it is stopped, times out, or returns an
+invalid response, the PHP client throws `SemanticMatchException` and the
+matching write returns HTTP 503 instead of using a rule-based score.
 
 ## Endpoints
 
@@ -99,9 +100,9 @@ separately. Cosine similarity is mapped onto 0-1 with a floor of 0.72 and a
 ceiling of 0.95, because raw E5 cosine values for unrelated sentences are still
 fairly high.
 
-Signals are combined with the same weights as the PHP fallback: title 35%,
-description 25%, category 15%, location 15%, date 10%. Fields missing on either
-side are dropped and the remaining weights are normalized.
+Signals are combined with fixed weights: title 35%, description 25%, category
+15%, location 15%, date 10%. Fields missing on either side are dropped and the
+remaining weights are normalized.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -111,6 +112,7 @@ side are dropped and the remaining weights are normalized.
 | `SEMANTIC_MODEL_CACHE` | Hugging Face default | Optional cache directory. |
 | `SEMANTIC_COSINE_FLOOR` | `0.72` | Cosine mapped to 0 similarity. |
 | `SEMANTIC_COSINE_CEILING` | `0.95` | Cosine mapped to 1 similarity. |
+| `SEMANTIC_LOG_SCORES` | `1` | Print one `[score]` line per request; set `0` to silence. |
 
-Invalid bodies return 400. The service logs request lines only, never report or
-item text.
+Invalid bodies return 400. The service logs request lines, the startup banner,
+and one `[score]` line per request by default. It never logs report or item text.

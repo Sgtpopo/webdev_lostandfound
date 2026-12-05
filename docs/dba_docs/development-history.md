@@ -27,7 +27,7 @@ The public controller supports registration, login, logout, password reset by em
 
 The admin controller supports administrator login and roles, dashboard counts, administrator management, settings, student account and student ID viewing, item management and images, lost-report management and matches, claim review and evidence images, locations, categories, and SMS gateway diagnostics.
 
-The semantic matching service is optional. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, scores report and item pairs over HTTP, and the PHP client falls back to the rule-based score when the service is unavailable.
+The semantic matching service is required. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, scores report and item pairs over HTTP, and the PHP client returns HTTP 503 when the service is unavailable instead of falling back to a rule-based score.
 
 ## Verification status and limits
 

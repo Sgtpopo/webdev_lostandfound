@@ -9,6 +9,7 @@ require_once __DIR__ . '/../src/utils/requestUtils.php';
 
 require_once __DIR__ . '/../src/integrations/textbeeClient.php';
 require_once __DIR__ . '/../src/integrations/emailJSClient.php';
+require_once __DIR__ . '/../src/integrations/semanticMatchException.php';
 require_once __DIR__ . '/../src/integrations/semanticMatchClient.php';
 
 require_once __DIR__ . '/../src/controllers/publicController.php';
@@ -79,6 +80,10 @@ if (!$controller) {
 
 try {
     $controller->handleRequest($method, $path);
+} catch (SemanticMatchException $e) {
+    error_log('[semantic] ' . $e->getMessage());
+    http_response_code(503);
+    echo json_encode(['message' => 'Matching service is unavailable. Please try again shortly.']);
 } catch (PDOException $e) {
     error_log($e->getMessage());
     http_response_code(500);

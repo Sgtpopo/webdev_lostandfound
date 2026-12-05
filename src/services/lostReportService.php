@@ -108,34 +108,60 @@ class LostReportService {
             }
         }
 
-        $success = $this->lostReportRepository->update($reportId, $data);
-        $matchesRefreshed = 0;
-        $matchesSaved = null;
+        try {
+            $this->connection->beginTransaction();
+            $success = $this->lostReportRepository->update($reportId, $data);
+            $matchesRefreshed = 0;
+            $matchesSaved = null;
 
-        if ($success) {
-            $updatedReport = $this->lostReportRepository->getById($reportId);
+            if ($success) {
+                $updatedReport = $this->lostReportRepository->getById($reportId);
 
-            if ($updatedReport) {
-                if (
-                    $report['status'] !== 'cancelled' &&
-                    $updatedReport['status'] === 'cancelled'
-                ) {
-                    $this->notifyLostReportCancellation($updatedReport);
-                }
+                if ($updatedReport) {
+                    if (
+                        $report['status'] !== 'cancelled' &&
+                        $updatedReport['status'] === 'cancelled'
+                    ) {
+                        $this->notifyLostReportCancellation($updatedReport);
+                    }
 
-                if ($updatedReport['status'] !== 'active') {
-                    $this->potentialMatchService->deleteByReportId($reportId);
-                    $matchesRefreshed = 2;
-                } elseif (
-                    $report['status'] !== 'active' ||
-                    $this->potentialMatchService->hasMatchingFieldsChanged($data, $report)
-                ) {
-                    $this->potentialMatchService->deleteByReportId($reportId);
-                    $matchesSaved = $this->potentialMatchService->findPotentialMatches($updatedReport);
-                    $matchesRefreshed = 1;
+                    if ($updatedReport['status'] !== 'active') {
+                        $this->potentialMatchService->deleteByReportId($reportId);
+                        $matchesRefreshed = 2;
+                    } elseif (
+                        $report['status'] !== 'active' ||
+                        $this->potentialMatchService->hasMatchingFieldsChanged($data, $report)
+                    ) {
+                        $this->potentialMatchService->deleteByReportId($reportId);
+                        $matchesSaved = $this->potentialMatchService->findPotentialMatches($updatedReport);
+                        $matchesRefreshed = 1;
+                    }
                 }
             }
+
+            if ($success) {
+                $this->connection->commit();
+            } else {
+                $this->connection->rollBack();
+            }
+        } catch (SemanticMatchException $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            error_log('[semantic] ' . $error->getMessage());
+            http_response_code(503);
+            return ['message' => 'The matching service is unavailable, so the lost report was not updated. Please try again shortly.'];
+        } catch (Throwable $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            error_log($error->getMessage());
+            http_response_code(500);
+            return ['message' => 'Failed to update lost report.'];
         }
+
         return RequestUtils::handleUpdateFailure($success, $matchesRefreshed, $matchesSaved);
     }
 
@@ -200,7 +226,19 @@ class LostReportService {
                 (int) $createdReport['lost_report_id'],
                 $validatedUploads
             );
+
+            $matchesSaved = $this->potentialMatchService->findPotentialMatches($createdReport);
+
             $this->connection->commit();
+        } catch (SemanticMatchException $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            $this->imageService->deleteStoredFiles($savedStorageKeys);
+            error_log('[semantic] ' . $error->getMessage());
+            http_response_code(503);
+            return ['message' => 'The matching service is unavailable, so the lost report was not saved. Please try again shortly.'];
         } catch (Throwable $error) {
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
@@ -211,8 +249,6 @@ class LostReportService {
             http_response_code(500);
             return ['message' => 'Failed to create lost report and save its images.'];
         }
-
-        $matchesSaved = $this->potentialMatchService->findPotentialMatches($createdReport);
 
         $this->notifyLostReportCreation($createdReport);
 

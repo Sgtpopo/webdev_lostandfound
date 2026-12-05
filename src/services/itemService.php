@@ -100,7 +100,19 @@ class ItemService {
             }
 
             $savedStorageKeys = $this->imageService->saveUploads('items', (int) $createdItem['item_id'], $validatedUploads);
+
+            $matchesSaved = $this->potentialMatchService->findPotentialReports($createdItem);
+
             $this->connection->commit();
+        } catch (SemanticMatchException $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            $this->imageService->deleteStoredFiles($savedStorageKeys);
+            error_log('[semantic] ' . $error->getMessage());
+            http_response_code(503);
+            return ['message' => 'The matching service is unavailable, so the item was not saved. Please try again shortly.'];
         } catch (Throwable $error) {
             if ($this->connection->inTransaction()) {
                 $this->connection->rollBack();
@@ -112,7 +124,6 @@ class ItemService {
             return ['message' => 'Failed to create item and save its images.'];
         }
 
-        $matchesSaved = $this->potentialMatchService->findPotentialReports($createdItem);
         return RequestUtils::handleCreateFailure(true, $matchesSaved);
     }
     
@@ -215,27 +226,53 @@ class ItemService {
             }
         }
 
-        $success = $this->itemRepository->update($itemId, $data);
-        $matchesRefreshed = 0;
-        $matchesSaved = null;
+        try {
+            $this->connection->beginTransaction();
+            $success = $this->itemRepository->update($itemId, $data);
+            $matchesRefreshed = 0;
+            $matchesSaved = null;
 
-        if ($success) {
-            $updatedItem = $this->itemRepository->getById($itemId);
-            
-            if($updatedItem){
-                if ($updatedItem['status'] !== 'unclaimed') {
-                    $this->potentialMatchService->deleteByItemId($itemId);
-                    $matchesRefreshed = 2;
-                } elseif (
-                    $item['status'] !== 'unclaimed' ||
-                    $this->potentialMatchService->hasMatchingFieldsChanged($data, $item)
-                ) {
-                    $this->potentialMatchService->deleteByItemId($itemId);
-                    $matchesSaved = $this->potentialMatchService->findPotentialReports($updatedItem);
-                    $matchesRefreshed = 1;
+            if ($success) {
+                $updatedItem = $this->itemRepository->getById($itemId);
+
+                if($updatedItem){
+                    if ($updatedItem['status'] !== 'unclaimed') {
+                        $this->potentialMatchService->deleteByItemId($itemId);
+                        $matchesRefreshed = 2;
+                    } elseif (
+                        $item['status'] !== 'unclaimed' ||
+                        $this->potentialMatchService->hasMatchingFieldsChanged($data, $item)
+                    ) {
+                        $this->potentialMatchService->deleteByItemId($itemId);
+                        $matchesSaved = $this->potentialMatchService->findPotentialReports($updatedItem);
+                        $matchesRefreshed = 1;
+                    }
                 }
             }
+
+            if ($success) {
+                $this->connection->commit();
+            } else {
+                $this->connection->rollBack();
+            }
+        } catch (SemanticMatchException $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            error_log('[semantic] ' . $error->getMessage());
+            http_response_code(503);
+            return ['message' => 'The matching service is unavailable, so the item was not updated. Please try again shortly.'];
+        } catch (Throwable $error) {
+            if ($this->connection->inTransaction()) {
+                $this->connection->rollBack();
+            }
+
+            error_log($error->getMessage());
+            http_response_code(500);
+            return ['message' => 'Failed to update item.'];
         }
+
         return RequestUtils::handleUpdateFailure($success, $matchesRefreshed, $matchesSaved);
     }
 }

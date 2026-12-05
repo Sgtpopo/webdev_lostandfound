@@ -1,6 +1,6 @@
 # Database schema (PUP-SPOT)
 
-This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authoritative SQL is [`sql/grp05_lostandfounddb_script.sql`](../sql/grp05_lostandfounddb_script.sql).
+This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authoritative SQL is [`sql/lostandfounddb_script.sql`](../sql/lostandfounddb_script.sql).
 
 ## Overview
 
@@ -13,10 +13,10 @@ This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authori
 
 Run scripts in order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts required categories, locations, the bootstrap Super Administrator, and the bootstrap Account Reviewer.
-3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates app roles and grants (run as a PostgreSQL admin; replace placeholder passwords).
-4. `sql/grp05_lostandfounddb_demo_data_script.sql` optional demo data.
+1. `sql/lostandfounddb_script.sql` creates tables and indexes.
+2. `sql/lostandfounddb_necessary_data_script.sql` inserts required categories, locations, the bootstrap Super Administrator, and the bootstrap Account Reviewer.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates app roles and grants (run as a PostgreSQL admin; replace placeholder passwords).
+4. `sql/lostandfounddb_demo_data_script.sql` optional demo data.
 
 ## Tables
 
@@ -187,6 +187,6 @@ Run scripts in order:
 
 ## Verification (quick)
 
-- Schema contains 17 `CREATE TABLE` statements: `grep -n "^CREATE TABLE" sql/grp05_lostandfounddb_script.sql`
+- Schema contains 17 `CREATE TABLE` statements: `grep -n "^CREATE TABLE" sql/lostandfounddb_script.sql`
 - Required data inserts categories, locations, a bootstrap Super Admin (`ChangeMe123!`, inserted only when `admins` is empty), and an Account Reviewer (`ReviewMe123!`).
 - Demo script is safe to re-run in a demo DB because it removes only its own demo records first. It marks all `DEMO-` students as `approved` with review metadata.

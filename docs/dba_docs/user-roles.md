@@ -76,7 +76,7 @@ Database grants limit operations, but they do not identify the owner of a report
 
 ## Deployment boundary
 
-The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative routes should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are present, and password reset uses single-use codes delivered by EmailJS or TextBee. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
+The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative authentication and role checks are required. Because the project does not include CSRF tokens, rate limiting, MFA, or enforced HTTPS, the admin routes should also be restricted to the campus private network, a VPN, or an equivalent trusted boundary. If they are exposed publicly, add HTTPS, request throttling, and CSRF protection first. Password reset uses single-use codes delivered by EmailJS or TextBee. The project does not implement email verification or multi-factor authentication.
 
 For local demonstrations, run `php -S 127.0.0.1:8000 -t public` and use `/api/public/` and `/api/admin/` on the same origin. The single server does not create network isolation, so admin routes still need an external network boundary in deployment.
 

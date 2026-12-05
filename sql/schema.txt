@@ -1,4 +1,4 @@
 The old field list in this file described the previous eight-table schema.
 
 Current schema reference: docs/schema.md
-Authoritative SQL: sql/grp05_lostandfounddb_script.sql
+Authoritative SQL: sql/lostandfounddb_script.sql

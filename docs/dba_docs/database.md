@@ -1,6 +1,6 @@
 # Database reference
 
-Authoritative schema: [sql/grp05_lostandfounddb_script.sql](../../sql/grp05_lostandfounddb_script.sql). The application database is `grp05_lostandfounddb` on PostgreSQL.
+Authoritative schema: [sql/lostandfounddb_script.sql](../../sql/lostandfounddb_script.sql). The application database is `grp05_lostandfounddb` on PostgreSQL.
 
 This schema is a fresh development rewrite. There is no migration script for the previous eight-table version. Create a new database, run the schema script, then load the required data.
 
@@ -110,10 +110,10 @@ Application sessions identify individual students and administrators. Database r
 
 Run these scripts in order:
 
-1. `grp05_lostandfounddb_script.sql` creates the seventeen tables, indexes, and the `resubmit_registration()` function.
-2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
-3. `grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
-4. `grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
+1. `lostandfounddb_script.sql` creates the seventeen tables, indexes, and the `resubmit_registration()` function.
+2. `lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
+3. `lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
+4. `lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The required-data script bootstraps these accounts:
 

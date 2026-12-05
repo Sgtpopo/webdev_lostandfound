@@ -11,9 +11,18 @@ This guide covers local setup. Deeper documentation is under `docs/dba_docs/`.
 - PostgreSQL
 - PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
 - A PostgreSQL client such as pgAdmin or psql
-- Python 3.12 and `uv` only if you run the semantic matching service
+- Python 3.12 and `uv` to run the semantic matching service
 
 TextBee and EmailJS are optional. They are only needed for SMS and email delivery. The application still stores in-app notifications and database-backed records without them.
+
+To enable them, you need:
+
+1. **TextBee:** a TextBee account, an Android phone running the TextBee gateway app and linked to that account with an active SIM, and the API key from the TextBee dashboard. The phone must be online when an SMS is sent.
+2. **EmailJS:** an EmailJS account, a connected email service, and an email template that uses `{{email}}` for the recipient and `{{body}}` for the message. You also need the service ID, template ID, and public key. If the server calls EmailJS directly, enable non-browser API access in the EmailJS account settings.
+
+The EmailJS template only receives `email` and `body` from PUP-SPOT, so do not depend on other template variables. The message body is plain text with line breaks.
+
+Without these, PUP-SPOT still stores in-app notifications and records. Only external email and SMS delivery is skipped.
 
 ## 1. Clone the repository
 
@@ -32,10 +41,10 @@ CREATE DATABASE grp05_lostandfounddb;
 
 Run the SQL scripts from `sql/` in this order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates the seventeen tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, campus locations, and the first Super Administrator.
-3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin application roles and grants.
-4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
+1. `sql/lostandfounddb_script.sql` creates the seventeen tables and indexes.
+2. `sql/lostandfounddb_necessary_data_script.sql` inserts categories, campus locations, and the first Super Administrator.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin application roles and grants.
+4. `sql/lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The role-creation script must be run by a PostgreSQL administrator. Replace both occurrences of `enter_your_password_here` with private passwords before running it. Do not use the PostgreSQL `postgres` superuser as an application connection.
 
@@ -90,7 +99,7 @@ Set the database connection values. Use the passwords from the role-creation scr
 ```ini
 DB_HOST=localhost
 DB_PORT=5432
-DB_NAME=grp05_lostandfounddb
+DB_NAME=lostandfounddb
 
 # Admin API database role
 DB_USER=lostandfound_app
@@ -123,9 +132,9 @@ See [TextBee](https://textbee.dev/) and [EmailJS](https://www.emailjs.com/) for 
 
 **Never commit `.env` or share real credentials publicly.** The repository's `.gitignore` excludes `.env`.
 
-### Optional: semantic matching service
+### Semantic matching service
 
-Title and description matching can use `intfloat/multilingual-e5-small` through the local service in `semantic_service/`. It runs on CPU, downloads the model once, and then works offline.
+Title and description matching uses `intfloat/multilingual-e5-small` through the local service in `semantic_service/`. It runs on CPU, downloads the model once, and then works offline.
 
 ```bash
 uv venv --python 3.12 semantic_service/.venv
@@ -143,7 +152,7 @@ Leave it unset to keep the rule-based fallback only. If the service is stopped o
 
 ## 5. Run the application locally
 
-The backend now has one PHP entry point. Run it from the repository root:
+The has one PHP entry point. Run it from the repository root:
 
 ```bash
 php -S 127.0.0.1:8000 -t public
@@ -169,12 +178,12 @@ The same server also serves the administrative API under `/api/admin/`. The admi
 - Administrator management and integration settings require `super_admin`.
 - The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
-The admin API is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, including password reset by emailed or texted code, but the project does not include CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
+Admin authentication and role checks are required, and password reset uses single-use codes delivered by email or SMS. Because the project does not include CSRF tokens, rate limiting, MFA, or enforced HTTPS, the admin API should also be restricted to the campus private network, a VPN, or an equivalent trusted boundary. If it is exposed publicly, add HTTPS, request throttling, and CSRF protection first.
 
 ## 7. Deployment model
 
 - **Single application server:** `public/index.php` is the only API entry point. It routes `/api/public/` requests to `PublicController` with the restricted public database role and `/api/admin/` requests to `AdminController` with the broader admin role.
-- The admin routes still need network restriction because they expose administrative operations and the broader database role.
+- The admin routes should also be restricted at the network level because they expose administrative operations and the broader database role.
 - The admin frontend files remain under `admin/` and are not changed by this consolidation.
 
 ## Documentation

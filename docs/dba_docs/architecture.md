@@ -1,6 +1,6 @@
 # System architecture
 
-PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/` and `admin/`.
+PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/`.
 
 ## High-level structure
 
@@ -10,7 +10,7 @@ Browser
   |       |-- /api/public/...
   |       |-- public/index.php -> PublicController -> public database role
   |
-  |-- Admin UI: admin/app.html + admin/js + admin/css
+  |-- Admin API clients
           |-- /api/admin/...
           |-- public/index.php -> AdminController -> admin database role
 
@@ -22,14 +22,13 @@ Controllers -> Services -> Repositories -> PostgreSQL
                     +-> SemanticMatchClient -> optional Python service
 ~~~
 
-`public/index.php` is the only API entry point. It selects `PublicController` with the restricted public database connection for `/api/public/` paths and `AdminController` with the admin connection for `/api/admin/` paths. `admin/index.php` remains as a compatibility shim that loads the combined entry point. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
+`public/index.php` is the only API entry point. It selects `PublicController` with the restricted public database connection for `/api/public/` paths and `AdminController` with the admin connection for `/api/admin/` paths. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
 
 ## Main folders
 
 | Path | Responsibility |
 | --- | --- |
 | `public/` | Student-facing page and the combined API entry point |
-| `admin/` | Administrative page and a compatibility entry-point shim |
 | `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
 | `src/services/` | Account, password reset, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
 | `src/repositories/` | PDO queries for every table and lookup |
@@ -40,11 +39,11 @@ Controllers -> Services -> Repositories -> PostgreSQL
 | `sql/` | Schema, required data, role grants, and demonstration data |
 | `storage/` | Uploaded image files grouped by image type |
 | `semantic_service/` | Python semantic matcher using `intfloat/multilingual-e5-small` |
-| `docs/` | Design brief, ERD, project documentation, and architecture PDF |
+| `docs/` | Design brief, ERD, and project documentation |
 
 ## Entry points and authentication
 
-`public/index.php` loads both controller stacks and selects the matching controller and connection from the request path. `/api/admin/` uses `Connection::getAdminConnection()`; `/api/public/` uses `Connection::getPublicConnection()`. `admin/index.php` is a compatibility shim that requires the combined entry point.
+`public/index.php` loads both controller stacks and selects the matching controller and connection from the request path. `/api/admin/` uses `Connection::getAdminConnection()`; `/api/public/` uses `Connection::getPublicConnection()`.
 
 Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 
@@ -160,4 +159,4 @@ API key values are masked in settings responses. The database setting takes prec
 
 See [semantic matching](semantic-matching.md) for the model, request flow, scoring math, calibration, fallback, performance, and operations.
 
-See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details. A printable version is available as [PUP_SPOT_Backend_Architecture.pdf](PUP_SPOT_Backend_Architecture.pdf).
+See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details.

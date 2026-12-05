@@ -286,6 +286,6 @@ Changing item or report fields that participate in matching refreshes stored mat
 - Session guards: `src/utils/sessionUtils.php`
 - Request parsing and validation: `src/utils/requestUtils.php`
 - Integration settings: `src/utils/integrationConfig.php`, `src/services/settingService.php`
-- Entry points: `public/index.php`, `admin/index.php`
+- Entry points: `public/index.php`
 
 Check the controller and service source before relying on an undocumented response field or exact validation message.

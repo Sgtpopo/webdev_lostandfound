@@ -97,8 +97,6 @@ php -S 127.0.0.1:8000 -t public
 
 Open `http://127.0.0.1:8000/app.html` for the student interface. The same server serves both API families: `/api/public/` uses the restricted public database role, and `/api/admin/` uses the admin database role. `public/index.php` selects the matching controller from the path.
 
-The administrative HTML, CSS, and JavaScript files remain under `admin/`; they are not changed by this backend consolidation.
-
 Stop the server with Ctrl+C. The command binds to localhost and is suitable for local development.
 
 Student and admin sessions use the same PHP session storage, but the session keys are namespaced. A student login and an admin login can coexist. If a session behaves unexpectedly, clear the browser cookies for the host or use a private window.

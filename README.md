@@ -160,7 +160,7 @@ php -S 127.0.0.1:8000 -t public
 
 Open `http://127.0.0.1:8000/app.html` for the student interface.
 
-The same server also serves the administrative API under `/api/admin/`. The administrative HTML, CSS, and JavaScript files remain under `admin/` and are outside this backend consolidation. The entry point selects the controller and database role from the request path: `/api/public/` uses the restricted public role, and `/api/admin/` uses the admin role.
+The same server also serves the administrative API under `/api/admin/`. The entry point selects the controller and database role from the request path: `/api/public/` uses the restricted public role, and `/api/admin/` uses the admin role.
 
 ## 6. Authentication and access model
 
@@ -183,14 +183,13 @@ Admin authentication and role checks are required, and password reset uses singl
 ## 7. Deployment model
 
 - **Single application server:** `public/index.php` is the only API entry point. It routes `/api/public/` requests to `PublicController` with the restricted public database role and `/api/admin/` requests to `AdminController` with the broader admin role.
-- The admin routes should also be restricted at the network level because they expose administrative operations and the broader database role.
-- The admin frontend files remain under `admin/` and are not changed by this consolidation.
+- The admin frontend is not part of this repository; the admin API remains available for a separate administrative client.
+- The admin API should also be restricted at the network level because it exposes administrative operations and the broader database role.
 
 ## Documentation
 
 - [Project documentation](docs/dba_docs/README.md)
 - [Architecture](docs/dba_docs/architecture.md)
-- [Architecture PDF](docs/dba_docs/PUP_SPOT_Backend_Architecture.pdf)
 - [API reference](docs/dba_docs/api.md)
 - [Schema reference](docs/schema.md)
 - [Database reference](docs/dba_docs/database.md)

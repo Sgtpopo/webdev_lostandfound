@@ -9,7 +9,6 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 | [Setup](setup.md) | Requirements, database initialization, environment configuration, local startup, and basic checks |
 | [API reference](api.md) | Public and admin routes, access rules, payloads, uploads, and behavior |
 | [Architecture](architecture.md) | Frontend/backend structure, request flow, authentication, services, matching, and security boundaries |
-| [Architecture PDF](PUP_SPOT_Backend_Architecture.pdf) | Printable backend architecture and implementation summary |
 | [Database](database.md) | Seventeen tables, constraints, roles, image metadata, and initialization scripts |
 | [Schema](../../docs/schema.md) | Quick field-level schema reference for all seventeen tables |
 | [User roles](user-roles.md) | Student, admin, Super Admin, and guest responsibilities and route protection |

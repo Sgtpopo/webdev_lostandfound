@@ -1,6 +1,6 @@
 # Database reference
 
-Authoritative schema: [sql/grp05_lostandfounddb_script.sql](../../sql/grp05_lostandfounddb_script.sql). The application database is `grp05_lostandfounddb` on PostgreSQL.
+Authoritative schema: [sql/lostandfounddb_script.sql](../../sql/lostandfounddb_script.sql). The application database is `grp05_lostandfounddb` on PostgreSQL.
 
 This schema is a fresh development rewrite. There is no migration script for the previous eight-table version. Create a new database, run the schema script, then load the required data.
 
@@ -24,6 +24,7 @@ This schema is a fresh development rewrite. There is no migration script for the
 | `claim_images` | General claim images; claim FK, storage key, MIME type |
 | `settings` | Integration settings; unique key, value, updating admin, update timestamp |
 | `notifications` | In-app student notifications; user FK, description, creation timestamp, `unread` or `read` status |
+| `password_reset_tokens` | Single-use password reset codes; user FK, unique SHA-256 token hash, expiry, used timestamp |
 
 ## Important columns and constraints
 
@@ -38,10 +39,11 @@ This schema is a fresh development rewrite. There is no migration script for the
 - `claims.status` is `pending`, `approved`, or `rejected` and defaults to `pending`. `reviewed_by` and `reviewed_at` are set when the claim leaves `pending`.
 - `claim_evidence.question_id` is limited to 1 through 6. The labels live in `ClaimEvidenceService`, not in a lookup table.
 - `claim_evidence` has `UNIQUE (claim_id, question_id)`, so a student can answer each question once per claim.
-- `potential_matches.semantic_score` is a `NUMERIC(5, 2)` from 0 to 100. It stores the final score from the semantic client or the rule-based fallback.
+- `potential_matches.semantic_score` is a `NUMERIC(5, 2)` from 0 to 100. It stores the score returned by the semantic matching service.
 - `potential_matches` has `UNIQUE (report_id, item_id)`. Repeated matching updates the existing pair instead of adding a duplicate.
 - `student_id_images.user_id` is unique, so each student has one current ID image. Replacing it updates the existing row and removes the old file.
 - `settings.settings_key` is unique. Secret values are masked in settings API responses.
+- `password_reset_tokens.token_hash` is unique and stores only the SHA-256 hash of the six-digit code. Codes expire after 10 minutes, are marked `used_at` when consumed, and unused rows for the same user are removed when a new code is requested. The raw code is never stored.
 
 ## Relationships and deletion
 
@@ -67,8 +69,9 @@ This schema is a fresh development rewrite. There is no migration script for the
 | `claim_images.claim_id` | `claims.claim_id` | CASCADE |
 | `settings.updated_by` | `admins.admin_id` | SET NULL |
 | `notifications.user_id` | `users.user_id` | CASCADE |
+| `password_reset_tokens.user_id` | `users.user_id` | CASCADE |
 
-Deleting a category or location sets the related item and report references to `NULL`. Deleting a user removes their reports, claims, notifications, and student ID metadata. Deleting an item removes its claims, images, and potential matches. Files in `storage/` are not deleted by database cascades; application services remove files for explicit image deletion and failed transactions.
+Deleting a category or location sets the related item and report references to `NULL`. Deleting a user removes their reports, claims, notifications, password reset codes, and student ID metadata. Deleting an item removes its claims, images, and potential matches. Files in `storage/` are not deleted by database cascades; application services remove files for explicit image deletion and failed transactions.
 
 ## Indexes
 
@@ -80,6 +83,7 @@ The schema adds lookup indexes on common filters and joins:
 - `claims(user_id)`, `claims(status)`
 - `claim_evidence(claim_id)`
 - `notifications(user_id)`, `notifications(status)`
+- `password_reset_tokens(user_id)`, `password_reset_tokens(expires_at)`
 
 Foreign keys and unique constraints provide the remaining relationship checks.
 
@@ -87,15 +91,16 @@ Foreign keys and unique constraints provide the remaining relationship checks.
 
 | Application interface | Environment variables | Sample role | Access level |
 | --- | --- | --- | --- |
-| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, and notifications; updates profile, student ID image metadata, report status, notification status, and match score; deletes potential matches; calls `resubmit_registration()` for rejected accounts |
+| Public API | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Reads shared data; inserts students, reports, claims, evidence, images, matches, notifications, and password reset codes; updates profile, student ID image metadata, report status, notification status, match score, and reset-code use; deletes potential matches and unused reset codes; calls `resubmit_registration()` for rejected accounts |
 | Admin API | `DB_USER`, `DB_PASSWORD` | `lostandfound_app` | Full application table and sequence access for administrative workflows |
 
 The public role has no access to `admins` or `settings` writes. It can read `settings`, but the public application does not expose settings routes. The admin role is broader because it manages accounts, settings, items, reports, and claims. Use the sample role script as a starting point and replace both placeholder passwords before running it as a PostgreSQL administrator. The script grants `CONNECT` on the database it is run against, so it does not hardcode a database name.
 
-Two details keep the public role narrow without breaking student workflows:
+Three details keep the public role narrow without breaking student workflows:
 
 - The public role has no direct `UPDATE` on `users.registration_status`, `users.reviewed_by`, or `users.reviewed_at`. Approval and rejection are administrative operations. A rejected student resubmits through `resubmit_registration(INT, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT)`, a `SECURITY DEFINER` function that only moves a row from `rejected` to `pending` while replacing the submitted profile, password, and contact preference. The function returns `false` when the account is not `rejected`, so the service still reports a conflict.
 - The public role receives column-level `SELECT` on `student_id_images (user_id, storage_key, mime_type, created_at)` rather than table-wide `SELECT`. The student ID endpoint can resolve its own image metadata, while the surrogate `student_id_image_id` used by administrative image routes stays out of the public grant.
+- The public role can create, read, and consume password reset codes, but the table stores only SHA-256 hashes. The raw code exists only in the email or SMS message; the API never returns it.
 
 `resubmit_registration()` is created by the schema script and granted to the public role by the role script. The function runs with the privileges of its owner, so the schema script must be applied by a role that can update `users`. Its `SET search_path = public` clause prevents search-path hijacking.
 
@@ -105,10 +110,10 @@ Application sessions identify individual students and administrators. Database r
 
 Run these scripts in order:
 
-1. `grp05_lostandfounddb_script.sql` creates the sixteen tables, indexes, and the `resubmit_registration()` function.
-2. `grp05_lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
-3. `grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
-4. `grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
+1. `lostandfounddb_script.sql` creates the seventeen tables, indexes, and the `resubmit_registration()` function.
+2. `lostandfounddb_necessary_data_script.sql` inserts eleven categories, twenty-eight campus locations, the first Super Administrator, and the bootstrap Account Reviewer.
+3. `lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles and grants.
+4. `lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The required-data script bootstraps these accounts:
 
@@ -130,4 +135,4 @@ Student ID images are temporary review evidence. `AccountReviewService` purges t
 
 ## Matching data
 
-`PotentialMatchService` writes the final score to `potential_matches.semantic_score`. The rule-based fallback uses title, description, category, location, and date with a threshold of 60. When `SEMANTIC_SERVICE_URL` is configured, the same fields are scored by the multilingual-e5-small service; when it is unset or unavailable, the fallback score is stored. See [architecture](architecture.md) for the score weights and semantic contract.
+`PotentialMatchService` writes the score to `potential_matches.semantic_score`. The multilingual-e5-small service scores title, description, category, location, and date, and PHP stores a match only when the score is 60 or higher. Matching requires the service; if it is unavailable, the write returns HTTP 503 and no score is stored. See [architecture](architecture.md) for the score weights and semantic contract.

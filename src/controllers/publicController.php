@@ -10,6 +10,7 @@ class PublicController {
     private ImageService $imageService;
     private LocationService $locationService;
     private UserService $userService;
+    private PasswordResetService $passwordResetService;
     private NotificationService $notificationService;
     private PDO $connection;
 
@@ -24,6 +25,7 @@ class PublicController {
         $this->imageService = new ImageService($connection);
         $this->locationService = new LocationService($connection);
         $this->userService = new UserService($connection);
+        $this->passwordResetService = new PasswordResetService($connection);
         $this->notificationService = new NotificationService($connection);
     }
 
@@ -39,6 +41,16 @@ class PublicController {
                 RequestUtils::getRequestData(),
                 $this->getUpload('student_id') ?: $this->getUpload('student_id_image')
             ));
+            return;
+        }
+
+        if ($method === 'POST' && $path === '/api/public/auth/forgot-password') {
+            echo json_encode($this->passwordResetService->requestReset(RequestUtils::getRequestBody()));
+            return;
+        }
+
+        if ($method === 'POST' && $path === '/api/public/auth/reset-password') {
+            echo json_encode($this->passwordResetService->resetPassword(RequestUtils::getRequestBody()));
             return;
         }
 
@@ -212,6 +224,12 @@ class PublicController {
 
         // Claim endpoints-------------------------------------
         if ($method === 'GET' && $path === '/api/public/claims/evidence-questions') {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             echo json_encode($this->claimService->getEvidenceQuestions());
             return;
         }
@@ -346,11 +364,23 @@ class PublicController {
 
         // Miscellaneous public endpoints-------------------------------------
         if ($method === 'GET' && $path === '/api/public/items') {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             echo json_encode($this->itemService->getAllUnclaimedItems());
             return;
         }
 
         if ($method === 'GET' && str_starts_with($path, '/api/public/items/images/')) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             $imageId = (int) str_replace('/api/public/items/images/', '', $path);
             $this->sendImage('items', $imageId);
             return;
@@ -370,6 +400,12 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/items/search') {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             $filters = [];
             parse_str($query, $filters);
             echo json_encode($this->searchService->searchItems($filters));
@@ -377,22 +413,46 @@ class PublicController {
         }
 
         if ($method === 'GET' && $path === '/api/public/categories') {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             echo json_encode($this->categoryService->getAllCategories());
             return;
         }
 
         if ($method === 'GET' && str_starts_with($path, '/api/public/categories/')) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             $id = (int) str_replace('/api/public/categories/', '', $path);
             echo json_encode($this->categoryService->getCategoryById($id));
             return;
         }
 
         if ($method === 'GET' && $path === '/api/public/locations') {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             echo json_encode($this->locationService->getAllLocations());
             return;
         }
 
         if ($method === 'GET' && str_starts_with($path, '/api/public/locations/')) {
+            $authError = $this->requireStudent();
+            if ($authError) {
+                echo json_encode($authError);
+                return;
+            }
+
             $id = (int) str_replace('/api/public/locations/', '', $path);
             echo json_encode($this->locationService->getLocationById($id));
             return;
@@ -408,7 +468,7 @@ class PublicController {
 
     private function sendImage(string $entityType, int $imageId): void {
         $image = $this->imageService->getImageFile($entityType, $imageId);
-        $this->sendImageResponse($image, 'public');
+        $this->sendImageResponse($image, 'private');
     }
 
     private function sendImageResponse(array|false $image, string $cacheType): void {

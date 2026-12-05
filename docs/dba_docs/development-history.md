@@ -1,6 +1,6 @@
 # Development history and verification notes
 
-Documentation reviewed December 4, 2026 against the working tree. This page records repository milestones and implementation visible in source. It does not claim that every workflow has passed end-to-end testing.
+Documentation reviewed December 5, 2026 against the working tree. This page records repository milestones and implementation visible in source. It does not claim that every workflow has passed end-to-end testing.
 
 ## Repository milestones
 
@@ -16,22 +16,26 @@ Documentation reviewed December 4, 2026 against the working tree. This page reco
 | December 2 | Backend expansion | New sixteen-table schema, student and admin authentication, profiles, student ID images, locations, claim evidence, notifications, settings, image ownership, and initial semantic matching scaffolding |
 | December 3 | Privacy purge and single entry point | Student ID images are purged after registration review and claim handling; `public/index.php` now serves both API families |
 | December 4 | Account history and validation guards | Public report and claim routes use account IDs instead of codes; protected routes re-check approved accounts; future lost and found dates are rejected in `Asia/Manila` |
+| December 5 | Password reset by contact channel | Single-use six-digit reset codes are delivered by EmailJS or TextBee, stored as SHA-256 hashes, expire after 10 minutes, and are consumed through the public auth routes |
+| December 5 | Catalog restricted to students | Found-item browsing, search, item images, categories, locations, and evidence questions now require an approved student session |
 
 ## Current implementation
 
 The repository includes public and admin HTML/JavaScript interfaces; PHP controllers, services, repositories, and entities; a PostgreSQL schema for accounts, items, lost reports, claims, evidence, potential matches, images, settings, notifications, categories, and locations; image upload and local file storage; report and claim tracking; potential-match generation and removal; and TextBee/EmailJS integration.
 
-The public controller supports registration, login, logout, profile management, student ID images, found-item browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and private image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
+The public controller supports registration, login, logout, password reset by emailed or texted code, profile management, student ID images, approved-student catalog browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
 
 The admin controller supports administrator login and roles, dashboard counts, administrator management, settings, student account and student ID viewing, item management and images, lost-report management and matches, claim review and evidence images, locations, categories, and SMS gateway diagnostics.
 
-The semantic matching service is optional. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, scores report and item pairs over HTTP, and the PHP client falls back to the rule-based score when the service is unavailable.
+The semantic matching service is required. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, scores report and item pairs over HTTP, and the PHP client returns HTTP 503 when the service is unavailable instead of falling back to a rule-based score.
 
 ## Verification status and limits
 
 This documentation review checked the README, entry points, controllers, services, repositories, schema, role script, required data, and demonstration data. PHP syntax checks were run on the PHP source. A full PostgreSQL integration test was not completed because no application database role was available in the development environment.
 
 The documentation does not certify that database setup succeeds on every machine, every browser workflow works, SMS or email messages are delivered, image uploads work under every PHP configuration, or the semantic matcher is complete. Provider integration code does not establish successful external delivery.
+
+The password reset flow was exercised against the local PostgreSQL database on December 5 with a temporary approved account. The checks covered the generic response for unknown accounts, SHA-256 hash storage, invalid and expired code rejection, single-use consumption, login with the new password, rejection of the old password, and cleanup of the temporary rows. EmailJS returned HTTP 200 during the test, but the test address was not a real inbox, so this is not proof of delivery.
 
 The demo SQL script inserts illustrative potential-match scores directly. Those records do not demonstrate that the matching service calculated them.
 

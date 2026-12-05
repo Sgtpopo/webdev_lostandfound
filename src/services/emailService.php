@@ -137,4 +137,22 @@ class EmailService {
 
         return $this->emailJSClient->sendEmail($data);
     }
+
+    public function sendEmailPasswordReset(array $user, string $token, int $ttlMinutes): array {
+        $name = $user['full_name'];
+        $email = $user['email'];
+
+        $data = [
+            "template_params" => [
+                "body" => "Hi $name,\n\n" .
+                    "We received a request to reset the password for your PUP-SPOT student account.\n\n" .
+                    "Password reset code: $token\n" .
+                    "This code expires in $ttlMinutes minutes and can be used only once.\n\n" .
+                    "If you did not request a password reset, you can ignore this message. Your password will not change.\n\n",
+                "email" => $email
+            ]
+        ];
+
+        return $this->emailJSClient->sendEmail($data);
+    }
 }

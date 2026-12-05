@@ -2,13 +2,13 @@
 
 This page explains how potential-match scoring works in PUP-SPOT: why a separate service exists, how a pair travels from PHP to the model and back, how the final number is calculated, and how to operate it.
 
-The short version: PHP still owns matching rules, thresholds, storage, and notifications. A local Python service owns the sentence embeddings. When that service is unavailable, PHP falls back to the older text comparison and nothing else changes.
+The short version: PHP owns matching rules, thresholds, storage, and notifications. A required local Python service owns the sentence embeddings. If that service is unavailable, matching writes fail with HTTP 503 and roll back instead of substituting a different algorithm.
 
 ## Why a separate service
 
 The E5 model has about 117 million parameters. It takes several seconds to load and roughly 1 GB of RAM while resident. PHP discards request state after every request, so loading the model inside `public/index.php` would reload it on each match and block the single-threaded `php -S` server. Keeping it in a long-running local process is the only practical option.
 
-The PHP side already had the seam for this: `SemanticMatchClient` posts to `SEMANTIC_SERVICE_URL`. The service is another local dependency, like PostgreSQL, not a public API.
+`SemanticMatchClient` posts to `SEMANTIC_SERVICE_URL`, which defaults to `http://127.0.0.1:8100`. The service is a required local dependency, like PostgreSQL, not a public API.
 
 ## Request flow
 
@@ -33,19 +33,19 @@ for each eligible item:
         |        |        v
         |        |   {"score": 0-100, "components": {...}}
         |        |
-        |        +--> null on any failure
-        |
-        +--> fallback rule-based score when null
+        |        +--> throws SemanticMatchException on any failure
         |
         v
 score >= 60 ? store potential_matches row and notify : skip
 ```
 
+If the service is unhealthy or a score request fails, `SemanticMatchClient` throws, the surrounding transaction rolls back, and the endpoint returns HTTP 503. No score from a different algorithm is stored.
+
 `findPotentialReports()` uses the same path in reverse when a found item is created. Updating matching fields on either side refreshes stored matches.
 
 The PHP files involved:
 
-1. `src/services/potentialMatchService.php` owns the loop, threshold, fallback, storage, and notifications.
+1. `src/services/potentialMatchService.php` owns the loop, threshold, storage, and notifications.
 2. `src/integrations/semanticMatchClient.php` owns the HTTP call and response validation.
 3. `semantic_service/main.py` owns the model and scoring.
 
@@ -151,7 +151,7 @@ Titles and descriptions are trimmed and converted to strings. Empty values are d
 
 ### 2. Encode text per field
 
-Title and description are encoded separately, matching the shape of the PHP fallback:
+Title and description are encoded separately using the E5 prefixes:
 
 1. `query: black wallet` against `passage: black leather wallet`
 2. `query: black leather wallet with my student ID inside.` against `passage: black bifold wallet with cards inside.`
@@ -180,7 +180,7 @@ Example values from the current implementation:
 
 ### 4. Blend the signals
 
-Category and location are exact comparisons. Date uses the same formula as the PHP fallback: closer dates score higher, and anything 30 or more days apart scores zero.
+Category and location are exact comparisons. Date uses a proximity formula: closer dates score higher, and anything 30 or more days apart scores zero.
 
 ```text
 date_similarity = max(0, 1 - abs(days_between) / 30)
@@ -202,19 +202,20 @@ score = round(clamp(sum(similarity * weight) / sum(weight) * 100, 0, 100), 2)
 
 ### 5. Apply the threshold in PHP
 
-The service does not decide whether a match is real. `PotentialMatchService::scorePair()` returns the service score, or the fallback score, and `findPotentialMatches()` stores a row only when the result is 60 or higher. Stored scores go into `potential_matches.semantic_score` as `NUMERIC(5,2)`.
+The service does not decide whether a match is real. `PotentialMatchService::scorePair()` returns the service score, and `findPotentialMatches()` stores a row only when the result is 60 or higher. Stored scores go into `potential_matches.semantic_score` as `NUMERIC(5,2)`.
 
-## Fallback behavior
+## Failure behavior
 
-`SemanticMatchClient::score()` returns `null` instead of throwing when:
+`SemanticMatchClient` throws `SemanticMatchException` instead of returning a score when:
 
-1. `SEMANTIC_SERVICE_URL` is empty or unset.
-2. The service refuses the connection within 1 second.
-3. The request exceeds 5 seconds.
-4. The response is not HTTP 2xx.
-5. The response is not JSON or has no numeric `score`.
+1. `SEMANTIC_SERVICE_URL` is empty or invalid.
+2. `GET /health` does not return `{"status": "ok"}`.
+3. The service refuses the connection within 1 second.
+4. The request exceeds 5 seconds.
+5. The response is not HTTP 2xx.
+6. The response is not JSON or has no numeric `score`.
 
-On `null`, `PotentialMatchService::calculateSimilarity()` runs the original `similar_text()` comparison with the same weights. The application therefore keeps working with the service stopped. A score produced by the fallback is still stored in `semantic_score`, because the column holds the final score regardless of path.
+`PotentialMatchService` calls `assertAvailable()` once before a pass, so an unhealthy service fails fast. Callers catch the exception, roll back the surrounding transaction, and return HTTP 503. The lost report, item, or matching update is not saved, and no score is stored. There is no rule-based fallback.
 
 ## Embedding cache and concurrency
 
@@ -251,8 +252,9 @@ The service reads these environment variables:
 | `SEMANTIC_MODEL_CACHE` | Hugging Face default | Optional weights directory. |
 | `SEMANTIC_COSINE_FLOOR` | `0.72` | Cosine mapped to 0 similarity. |
 | `SEMANTIC_COSINE_CEILING` | `0.95` | Cosine mapped to 1 similarity. |
+| `SEMANTIC_LOG_SCORES` | `1` | Print one `[score]` line per request; set `0` to silence. |
 
-The PHP side reads `SEMANTIC_SERVICE_URL` from `.env`. It is not part of the editable settings set, so database settings do not override it.
+The PHP side reads `SEMANTIC_SERVICE_URL` from `.env` and defaults to `http://127.0.0.1:8100`. It is not part of the editable settings set, so database settings do not override it.
 
 Keep the service bound to `127.0.0.1`. It has no authentication, by design, because it is not meant to be reachable off the host.
 
@@ -288,7 +290,7 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-The service logs request lines and a startup banner. It never logs titles, descriptions, or any other report or item content.
+The service logs request lines, a startup banner, and one `[score]` line per request by default (`SEMANTIC_LOG_SCORES=0` silences the score lines). It never logs titles, descriptions, or any other report or item content.
 
 ## Verifying it
 
@@ -308,11 +310,11 @@ Check the PHP client with the service running:
 
 ```php
 $client = new SemanticMatchClient(Connection::getAdminConnection());
-var_dump($client->isEnabled());
+var_dump($client->isHealthy());
 var_dump($client->score($lostReport, $item));
 ```
 
-Stop the service and call it again. Both calls should return `null`, and `PotentialMatchService` should keep producing fallback scores.
+Stop the service and call `score()` again. It throws `SemanticMatchException`, and any endpoint that triggers matching returns HTTP 503.
 
 ## Known limits
 

@@ -1,10 +1,10 @@
-# Repository review December 4, 2026
+# Repository review December 5, 2026
 
 Source baseline: current working tree. This review summarizes the backend structure and identifies limitations that should remain visible in project documentation.
 
 ## Current structure
 
-The repository now contains a fresh sixteen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
+The repository now contains a fresh seventeen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, password reset by emailed or texted code, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
 
 The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and the single local server:
 
@@ -24,7 +24,7 @@ The self-profile route prevents role changes. Administrator name uniqueness is e
 
 ### Ownership and image access
 
-Lost-report and claim history, detail, cancellation, matches, and claim images are checked against the signed-in student. Public owner routes use IDs, not `report_code` or `claim_code`. Found-item images are public. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
+Lost-report and claim history, detail, cancellation, matches, and claim images are checked against the signed-in student. Public owner routes use IDs, not `report_code` or `claim_code`. Catalog browsing, item images, categories, locations, and evidence questions require an approved student session. Lost-report, claim, and claim-evidence images are limited to the owning student on public routes. Student ID images are available only through the admin API while a registration is pending. Admin routes can read all image types. Student ID images are purged after registration review and after claim handling.
 
 Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Phone numbers accept `09XXXXXXXXX` and `+639XXXXXXXXX` input and are stored as entered.
 
@@ -42,7 +42,7 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 
 ### Semantic matching service
 
-`src/integrations/semanticMatchClient.php` calls `POST /score` only when `SEMANTIC_SERVICE_URL` is configured. It falls back to the rule-based score when the service is unavailable or returns invalid data. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, encodes with the E5 prefixes, and returns a 0-100 score plus diagnostic components.
+`src/integrations/semanticMatchClient.php` checks `GET /health` and calls `POST /score`; it throws `SemanticMatchException` when the service is unavailable or returns invalid data, and the write returns HTTP 503. `semantic_service/main.py` loads `intfloat/multilingual-e5-small`, encodes with the E5 prefixes, and returns a 0-100 score plus diagnostic components.
 
 ### Image uploads
 
@@ -55,7 +55,7 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 - Verify TextBee and EmailJS delivery with approved test credentials and record provider responses.
 - Test session behavior on the single server with browser cookies and API clients.
 - Confirm filesystem permissions, backup and restore procedures, and cleanup behavior for image files.
-- Add CSRF protection, rate limiting, password reset, email verification, and session hardening before any production use.
+- Add CSRF protection, request rate limiting, email verification, and session hardening before any production use.
 - Implement and test the semantic matching service before describing it as complete.
 - Keep the SQL schema, API reference, frontend requests, and documentation synchronized as features change.
 

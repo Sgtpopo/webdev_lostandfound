@@ -33,10 +33,10 @@ cd grp05_lostandfound
 
 Create the database `grp05_lostandfounddb`, then run the SQL files in this order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, locations, the first Super Administrator, and the bootstrap Account Reviewer.
-3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles. Replace both placeholder passwords before running it as a PostgreSQL administrator.
-4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
+1. `sql/lostandfounddb_script.sql` creates the seventeen tables and indexes.
+2. `sql/lostandfounddb_necessary_data_script.sql` inserts categories, locations, the first Super Administrator, and the bootstrap Account Reviewer.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles. Replace both placeholder passwords before running it as a PostgreSQL administrator.
+4. `sql/lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The schema is a fresh development initializer, not a migration from the older eight-table schema. See [schema.md](../schema.md) for a field-level summary. Use a disposable database for demonstrations and testing.
 
@@ -69,7 +69,7 @@ Use the same passwords entered in the role-creation SQL script. Do not use Postg
 
 TextBee and EmailJS settings are optional. You can leave provider credentials as placeholders in `.env`, or set them through the admin settings page after logging in. Database settings take precedence over `.env` values.
 
-The semantic matching service is optional. Create its environment and start it in a second terminal:
+The semantic matching service is required for potential-match detection. Create its environment and start it in a second terminal:
 
 ~~~bash
 uv venv --python 3.12 semantic_service/.venv
@@ -77,13 +77,13 @@ uv pip install --python semantic_service/.venv/bin/python -r semantic_service/re
 semantic_service/.venv/bin/python semantic_service/main.py
 ~~~
 
-Then enable the PHP client:
+The PHP client uses this address by default:
 
 ~~~ini
 SEMANTIC_SERVICE_URL=http://127.0.0.1:8100
 ~~~
 
-Leave it unset to use the rule-based matching fallback. The service binds to `127.0.0.1:8100` by default, loads the model once, and does not need internet access after the first download.
+The PHP client defaults to `http://127.0.0.1:8100`; set `SEMANTIC_SERVICE_URL` in `.env` only if the service runs elsewhere. If the service is unavailable, report creation, item creation, and matching updates fail with HTTP 503 instead of saving without matches. The service binds to `127.0.0.1:8100` by default, loads the model once, and does not need internet access after the first download.
 
 Never commit `.env`, provider keys, real passwords, uploaded personal data, or database dumps. Keep the `storage/` folder out of the web document root and make it writable by the PHP process.
 
@@ -97,13 +97,11 @@ php -S 127.0.0.1:8000 -t public
 
 Open `http://127.0.0.1:8000/app.html` for the student interface. The same server serves both API families: `/api/public/` uses the restricted public database role, and `/api/admin/` uses the admin database role. `public/index.php` selects the matching controller from the path.
 
-The administrative HTML, CSS, and JavaScript files remain under `admin/`; they are not changed by this backend consolidation.
-
 Stop the server with Ctrl+C. The command binds to localhost and is suitable for local development.
 
 Student and admin sessions use the same PHP session storage, but the session keys are namespaced. A student login and an admin login can coexist. If a session behaves unexpectedly, clear the browser cookies for the host or use a private window.
 
-## Optional: semantic service
+## Semantic service
 
 The service is in `semantic_service/` and uses `intfloat/multilingual-e5-small`:
 
@@ -111,16 +109,27 @@ The service is in `semantic_service/` and uses `intfloat/multilingual-e5-small`:
 semantic_service/.venv/bin/python semantic_service/main.py
 ~~~
 
-It listens on `127.0.0.1:8100`, exposes `GET /health`, and scores pairs through `POST /score`. Keep it bound to localhost and run it under a process manager in deployment. See `semantic_service/README.md` for the scoring weights and environment variables.
+It listens on `127.0.0.1:8100`, exposes `GET /health`, and scores pairs through `POST /score`. Keep it bound to localhost and run it under a process manager in deployment. Matching requires it: when it is unavailable, write operations that trigger matching return HTTP 503 rather than storing scores from a different algorithm. See `semantic_service/README.md` for the scoring weights and environment variables.
 
 ## Quick checks
 
-Check the public API:
+The catalog requires an approved student session, so this check should return HTTP 401:
 
 ~~~bash
-curl http://127.0.0.1:8000/api/public/items
-curl http://127.0.0.1:8000/api/public/categories
-curl http://127.0.0.1:8000/api/public/locations
+curl -i http://127.0.0.1:8000/api/public/items
+~~~
+
+Log in as an approved student, keep the session cookie, then check the catalog:
+
+~~~bash
+curl -i -c /tmp/pupspot-student.cookies \
+  -H 'Content-Type: application/json' \
+  -d '{"identifier":"DEMO-2024-001","password":"Demo123!"}' \
+  http://127.0.0.1:8000/api/public/auth/login
+
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/items
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/categories
+curl -b /tmp/pupspot-student.cookies http://127.0.0.1:8000/api/public/locations
 ~~~
 
 Check the admin API before login, which should return HTTP 401:
@@ -143,9 +152,9 @@ curl -b /tmp/pupspot-admin.cookies \
 
 ## Intended deployment
 
-The application uses one HTTP entry point, `public/index.php`. It routes public requests through the restricted public role and administrative requests through the broader admin role. The admin routes must still be restricted to the campus private network or equivalent network controls because they expose administrative operations and the broader database role.
+The application uses one HTTP entry point, `public/index.php`. It routes public requests through the restricted public role and administrative requests through the broader admin role. Administrative authentication and role checks are required, but because the project does not include CSRF tokens, rate limiting, MFA, or enforced HTTPS, the admin routes should also be restricted to the campus private network, a VPN, or equivalent network controls. If the admin API is exposed publicly, add HTTPS, request throttling, and CSRF protection first.
 
-Administrative authentication is implemented, but the application should still not expose admin routes to the public internet. The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+Students can request a single-use password reset code through their email or SMS channel. The project does not implement email verification or multi-factor authentication.
 
 ## Troubleshooting
 

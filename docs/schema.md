@@ -1,22 +1,22 @@
 # Database schema (PUP-SPOT)
 
-This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authoritative SQL is [`sql/grp05_lostandfounddb_script.sql`](../sql/grp05_lostandfounddb_script.sql).
+This file summarizes the current PostgreSQL schema used by PUP-SPOT. The authoritative SQL is [`sql/lostandfounddb_script.sql`](../sql/lostandfounddb_script.sql).
 
 ## Overview
 
 - Database: the database named by `DB_NAME` in `.env`
 - Engine: PostgreSQL
-- Total tables: 16
+- Total tables: 17
 - This is a fresh development schema (not a migration from the older 8-table version).
 
 ## Initialization order
 
 Run scripts in order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates tables and indexes.
-2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts required categories, locations, the bootstrap Super Administrator, and the bootstrap Account Reviewer.
-3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates app roles and grants (run as a PostgreSQL admin; replace placeholder passwords).
-4. `sql/grp05_lostandfounddb_demo_data_script.sql` optional demo data.
+1. `sql/lostandfounddb_script.sql` creates tables and indexes.
+2. `sql/lostandfounddb_necessary_data_script.sql` inserts required categories, locations, the bootstrap Super Administrator, and the bootstrap Account Reviewer.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates app roles and grants (run as a PostgreSQL admin; replace placeholder passwords).
+4. `sql/lostandfounddb_demo_data_script.sql` optional demo data.
 
 ## Tables
 
@@ -149,6 +149,14 @@ Run scripts in order:
 - `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 - `status` VARCHAR(20) NOT NULL DEFAULT `'unread'` CHECK (`unread`, `read`)
 
+### password_reset_tokens
+- `password_reset_token_id` SERIAL PRIMARY KEY
+- `user_id` INT NOT NULL REFERENCES `users(user_id)` ON DELETE CASCADE
+- `token_hash` VARCHAR(64) NOT NULL UNIQUE (SHA-256 of the six-digit code; raw codes are never stored)
+- `expires_at` TIMESTAMP NOT NULL (10 minutes after creation)
+- `used_at` TIMESTAMP NULL (single-use marker)
+- `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+
 ## Indexes (from script)
 
 - `idx_users_registration_status` (users.registration_status)
@@ -162,6 +170,8 @@ Run scripts in order:
 - `idx_claim_evidence_claim` (claim_evidence.claim_id)
 - `idx_notifications_user` (notifications.user_id)
 - `idx_notifications_status` (notifications.status)
+- `idx_password_reset_tokens_user` (password_reset_tokens.user_id)
+- `idx_password_reset_tokens_expires` (password_reset_tokens.expires_at)
 
 ## Functions (from script)
 
@@ -172,10 +182,11 @@ Run scripts in order:
 - File uploads are stored in `storage/` (not in the database). DB rows store `storage_key` + `mime_type`.
 - `student_id_images` rows are purged after registration approval or rejection, and after claim approval or rejection.
 - `potential_matches.semantic_score` is the final score used by the app (0-100).
+- `password_reset_tokens` stores only SHA-256 hashes, expires six-digit codes after 10 minutes, marks them used once, and removes older unused codes when a new request is made.
 - Role/password values in the sample role script are placeholders and must be replaced before running.
 
 ## Verification (quick)
 
-- Schema contains 16 `CREATE TABLE` statements: `grep -n "^CREATE TABLE" sql/grp05_lostandfounddb_script.sql`
+- Schema contains 17 `CREATE TABLE` statements: `grep -n "^CREATE TABLE" sql/lostandfounddb_script.sql`
 - Required data inserts categories, locations, a bootstrap Super Admin (`ChangeMe123!`, inserted only when `admins` is empty), and an Account Reviewer (`ReviewMe123!`).
 - Demo script is safe to re-run in a demo DB because it removes only its own demo records first. It marks all `DEMO-` students as `approved` with review metadata.

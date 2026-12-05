@@ -9,6 +9,7 @@ require_once __DIR__ . '/../src/utils/requestUtils.php';
 
 require_once __DIR__ . '/../src/integrations/textbeeClient.php';
 require_once __DIR__ . '/../src/integrations/emailJSClient.php';
+require_once __DIR__ . '/../src/integrations/semanticMatchException.php';
 require_once __DIR__ . '/../src/integrations/semanticMatchClient.php';
 
 require_once __DIR__ . '/../src/controllers/publicController.php';
@@ -28,6 +29,7 @@ require_once __DIR__ . '/../src/services/imageService.php';
 require_once __DIR__ . '/../src/services/adminService.php';
 require_once __DIR__ . '/../src/services/settingService.php';
 require_once __DIR__ . '/../src/services/userService.php';
+require_once __DIR__ . '/../src/services/passwordResetService.php';
 require_once __DIR__ . '/../src/services/notificationService.php';
 require_once __DIR__ . '/../src/services/accountReviewService.php';
 
@@ -42,6 +44,7 @@ require_once __DIR__ . '/../src/repositories/imageRepository.php';
 require_once __DIR__ . '/../src/repositories/adminRepository.php';
 require_once __DIR__ . '/../src/repositories/settingRepository.php';
 require_once __DIR__ . '/../src/repositories/userRepository.php';
+require_once __DIR__ . '/../src/repositories/passwordResetRepository.php';
 require_once __DIR__ . '/../src/repositories/notificationRepository.php';
 
 require_once __DIR__ . '/../src/entities/admin.php';
@@ -77,6 +80,10 @@ if (!$controller) {
 
 try {
     $controller->handleRequest($method, $path);
+} catch (SemanticMatchException $e) {
+    error_log('[semantic] ' . $e->getMessage());
+    http_response_code(503);
+    echo json_encode(['message' => 'Matching service is unavailable. Please try again shortly.']);
 } catch (PDOException $e) {
     error_log($e->getMessage());
     http_response_code(500);

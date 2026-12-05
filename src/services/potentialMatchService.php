@@ -115,6 +115,8 @@ class PotentialMatchService {
     }
 
     public function findPotentialMatches(array $lostReport): int {
+        $this->semanticMatchClient->assertAvailable();
+
         $dateLost = $lostReport['date_lost'] ?? null;
 
         if ($dateLost) {
@@ -123,25 +125,46 @@ class PotentialMatchService {
             $items = $this->itemRepository->getAllUnclaimedItems();
         }
 
+        $candidates = count($items);
+        $qualifying = $this->scoreCandidates(
+            $items,
+            fn (array $item): float => $this->scorePair($lostReport, $item)
+        );
+
         $matchesSaved = 0;
 
-        foreach ($items as $item) {
-            $score = $this->scorePair($lostReport, $item);
+        foreach ($qualifying as $match) {
+            $item = $match['candidate'];
 
-            if ($score >= self::MATCH_THRESHOLD && $this->potentialMatchRepository->create(
+            if ($this->potentialMatchRepository->create(
                     $lostReport['lost_report_id'],
                     $item['item_id'],
-                    round($score, 2)
+                    round($match['score'], 2)
                 )) {
                 $matchesSaved++;
+                error_log(sprintf(
+                    '[match] report=%d item=%d score=%.2f',
+                    (int) $lostReport['lost_report_id'],
+                    (int) $item['item_id'],
+                    $match['score']
+                ));
                 $this->notifyPotentialMatch($lostReport, $item);
             }
         }
+
+        error_log(sprintf(
+            '[match] report=%d saved=%d candidates=%d',
+            (int) $lostReport['lost_report_id'],
+            $matchesSaved,
+            $candidates
+        ));
 
         return $matchesSaved;
     }
 
     public function findPotentialReports(array $item): int {
+        $this->semanticMatchClient->assertAvailable();
+
         $dateFound = $item['date_found'] ?? null;
 
         if ($dateFound) {
@@ -150,21 +173,61 @@ class PotentialMatchService {
             $reports = $this->lostReportRepository->getAllActiveReports();
         }
 
+        $candidates = count($reports);
+        $qualifying = $this->scoreCandidates(
+            $reports,
+            fn (array $report): float => $this->scorePair($report, $item)
+        );
+
         $matchesSaved = 0;
 
-        foreach ($reports as $report) {
-            $score = $this->scorePair($report, $item);
+        foreach ($qualifying as $match) {
+            $report = $match['candidate'];
 
-            if ($score >= self::MATCH_THRESHOLD && $this->potentialMatchRepository->create(
+            if ($this->potentialMatchRepository->create(
                     $report['lost_report_id'],
                     $item['item_id'],
-                    round($score, 2)
+                    round($match['score'], 2)
                 )) {
                 $matchesSaved++;
+                error_log(sprintf(
+                    '[match] item=%d report=%d score=%.2f',
+                    (int) $item['item_id'],
+                    (int) $report['lost_report_id'],
+                    $match['score']
+                ));
                 $this->notifyPotentialMatch($report, $item);
             }
         }
+
+        error_log(sprintf(
+            '[match] item=%d saved=%d candidates=%d',
+            (int) $item['item_id'],
+            $matchesSaved,
+            $candidates
+        ));
+
         return $matchesSaved;
+    }
+
+    /**
+     * Score every candidate before any row or notification is written, so a
+     * mid-pass service failure cannot leave partial results behind.
+     *
+     * @return array<int, array{candidate: array, score: float}>
+     */
+    private function scoreCandidates(array $candidates, callable $score): array {
+        $qualifying = [];
+
+        foreach ($candidates as $candidate) {
+            $candidateScore = $score($candidate);
+
+            if ($candidateScore >= self::MATCH_THRESHOLD) {
+                $qualifying[] = ['candidate' => $candidate, 'score' => $candidateScore];
+            }
+        }
+
+        return $qualifying;
     }
 
     private function notifyPotentialMatch(array $lostReport, array $item): void {
@@ -208,79 +271,6 @@ class PotentialMatchService {
 
     // Private helper methods --------------------------------
     private function scorePair(array $lostReport, array $item): float {
-        $semanticScore = $this->semanticMatchClient->score($lostReport, $item);
-
-        if ($semanticScore !== null) {
-            return $semanticScore;
-        }
-
-        return $this->calculateSimilarity($lostReport, $item);
-    }
-
-    private function calculateSimilarity(array $lostReport, array $item): float {
-        $score = 0;
-        $totalWeight = 0;
-
-        // Title (35%)
-        $score += $this->compareText(
-            $lostReport['title'],
-            $item['title']
-        ) * 0.35;
-        $totalWeight += 0.35;
-
-        // Description (25%)
-        if(!empty($lostReport['description']) && !empty($item['description'])) {
-            $score += $this->compareText(
-                $lostReport['description'],
-                $item['description']
-            ) * 0.25;
-            $totalWeight += 0.25;
-        }
-
-        // Category (15%)
-        if (!empty($lostReport['category_id']) && !empty($item['category_id'])) {
-            $score += (
-                (int) $lostReport['category_id'] === (int) $item['category_id'] ? 1.0 : 0.0
-            ) * 0.15;
-            $totalWeight += 0.15;
-        }
-
-        // Location (15%)
-        if (!empty($lostReport['location_id']) && !empty($item['location_id'])) {
-            $score += (
-                (int) $lostReport['location_id'] === (int) $item['location_id'] ? 1.0 : 0.0
-            ) * 0.15;
-            $totalWeight += 0.15;
-        }
-
-        // Date (10%)
-        if (!empty($lostReport['date_lost']) && !empty($item['date_found'])) {
-            $score += $this->compareDate(
-                $lostReport['date_lost'],
-                $item['date_found']
-            ) * 0.10;
-            $totalWeight += 0.10;
-        }
-
-        return $totalWeight > 0 ? ($score / $totalWeight) * 100 : 0;
-    }
-
-    private function compareText(string $first, string $second): float {
-        similar_text(
-            strtolower($first),
-            strtolower($second),
-            $percentage
-        );
-
-        return $percentage / 100;
-    }
-
-    private function compareDate(string $dateLost, string $dateFound): float {
-        $daysDifference = abs(
-            (strtotime($dateLost) - strtotime($dateFound)) / 86400
-        );
-
-        // Closer dates receive higher scores.
-        return max(0, 1 - ($daysDifference / 30));
+        return $this->semanticMatchClient->score($lostReport, $item);
     }
 }

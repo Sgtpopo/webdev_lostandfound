@@ -1,6 +1,6 @@
 # System architecture
 
-PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/` and `admin/`.
+PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/`.
 
 ## High-level structure
 
@@ -10,7 +10,7 @@ Browser
   |       |-- /api/public/...
   |       |-- public/index.php -> PublicController -> public database role
   |
-  |-- Admin UI: admin/app.html + admin/js + admin/css
+  |-- Admin API clients
           |-- /api/admin/...
           |-- public/index.php -> AdminController -> admin database role
 
@@ -19,19 +19,18 @@ Controllers -> Services -> Repositories -> PostgreSQL
                     |             +-> image metadata
                     +-> ImageService -> storage/
                     +-> TextBee / EmailJS clients
-                    +-> SemanticMatchClient -> optional Python service
+                    +-> SemanticMatchClient -> Python matching service
 ~~~
 
-`public/index.php` is the only API entry point. It selects `PublicController` with the restricted public database connection for `/api/public/` paths and `AdminController` with the admin connection for `/api/admin/` paths. `admin/index.php` remains as a compatibility shim that loads the combined entry point. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
+`public/index.php` is the only API entry point. It selects `PublicController` with the restricted public database connection for `/api/public/` paths and `AdminController` with the admin connection for `/api/admin/` paths. The controllers receive every request, call services, and return JSON or stream an image. Services hold business rules and coordinate repositories, file storage, notifications, and matching. Repositories contain prepared SQL and persistence logic.
 
 ## Main folders
 
 | Path | Responsibility |
 | --- | --- |
 | `public/` | Student-facing page and the combined API entry point |
-| `admin/` | Administrative page and a compatibility entry-point shim |
 | `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
-| `src/services/` | Account, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
+| `src/services/` | Account, password reset, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
 | `src/repositories/` | PDO queries for every table and lookup |
 | `src/entities/` | User, Admin, Item, LostReport, Claim, and ClaimEvidence value objects |
 | `src/db/` | Reads `.env` and creates the public and admin PDO connections |
@@ -40,15 +39,16 @@ Controllers -> Services -> Repositories -> PostgreSQL
 | `sql/` | Schema, required data, role grants, and demonstration data |
 | `storage/` | Uploaded image files grouped by image type |
 | `semantic_service/` | Python semantic matcher using `intfloat/multilingual-e5-small` |
-| `docs/` | Design brief, ERD, project documentation, and architecture PDF |
+| `docs/` | Design brief, ERD, and project documentation |
 
 ## Entry points and authentication
 
-`public/index.php` loads both controller stacks and selects the matching controller and connection from the request path. `/api/admin/` uses `Connection::getAdminConnection()`; `/api/public/` uses `Connection::getPublicConnection()`. `admin/index.php` is a compatibility shim that requires the combined entry point.
+`public/index.php` loads both controller stacks and selects the matching controller and connection from the request path. `/api/admin/` uses `Connection::getAdminConnection()`; `/api/public/` uses `Connection::getPublicConnection()`.
 
 Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 
 - Students register with a student number, name, contact details, password, and exactly one student ID image. The account starts as `pending` and creates no session. Login accepts an email address or student number only after approval; `pending` and `rejected` accounts get HTTP 403. Passwords use `password_hash()` and `password_verify()`.
+- Password reset is code-based. `POST /api/public/auth/forgot-password` sends a single-use six-digit code through the student's preferred email or SMS channel, and `POST /api/public/auth/reset-password` consumes it. Only a SHA-256 hash is stored, codes expire after 10 minutes, and the request response does not reveal whether an account exists.
 - Reviewers can view the student ID image while a registration is pending. The image is purged after approval or rejection, and again after a claim is approved or rejected.
 - Administrators log in with their name and password. Admin accounts have the role `admin`, `ac_reviewer`, or `super_admin`. The `ac_reviewer` role is limited to registration review, student account viewing, and student ID images.
 - Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
@@ -68,13 +68,13 @@ Student lost reports and claims are listed and opened by account. `GET /api/publ
 5. The service validates fields and references, rejects future lost and found dates in Philippine time, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
 6. Repositories execute prepared SQL. The controller encodes the result as JSON or streams an image with its stored MIME type.
 
-Public item images are available without login. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
+Catalog item images require an approved student session. Lost-report, claim, and claim-evidence images require the owning student account. Student ID images are admin-only and are purged after registration review and after claim handling. Admin image routes can read all image types.
 
 ## Database model
 
-The schema has sixteen tables:
+The schema has seventeen tables:
 
-- Accounts: `users`, `admins`, `student_id_images`
+- Accounts: `users`, `admins`, `student_id_images`, `password_reset_tokens`
 - Lost and found records: `items`, `lost_reports`, `claims`, `claim_evidence`, `claim_evidence_images`
 - Matching and images: `potential_matches`, `item_images`, `lost_report_images`, `claim_images`
 - Configuration and messaging: `settings`, `notifications`
@@ -84,7 +84,7 @@ Found items reference one category and one location. `items.logged_by` records t
 
 Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. Resubmission runs through the `resubmit_registration()` database function, so the public role never receives direct `UPDATE` access to the review columns. `AccountReviewService` owns this workflow and commits the status change together with the in-app notification; email and SMS notices run after the commit and cannot roll it back.
 
-Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status.
+Potential matches are unique per report and item. `potential_matches.semantic_score` stores the score returned by the semantic matching service. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status. Password reset codes belong to a student, store only a unique SHA-256 hash, expire after 10 minutes, and are marked used when consumed.
 
 ## Image handling
 
@@ -92,7 +92,7 @@ Potential matches are unique per report and item. `potential_matches.semantic_sc
 
 | Type | Table | Storage folder | Access |
 | --- | --- | --- | --- |
-| `items` | `item_images` | `storage/items/` | Public |
+| `items` | `item_images` | `storage/items/` | Approved student, admin |
 | `lost-reports` | `lost_report_images` | `storage/lost-reports/` | Owner student, admin |
 | `claims` | `claim_images` | `storage/claims/` | Owner student, admin |
 | `claim-evidence` | `claim_evidence_images` | `storage/claim-evidence/` | Owner student, admin |
@@ -115,7 +115,7 @@ A claim must include at least one text answer or a photo. Photo proof uses quest
 
 ## Matching and the semantic service boundary
 
-The existing matching service remains the working fallback. It compares an active lost report with eligible unclaimed items using normalized weights:
+The matching flow compares an active lost report with eligible unclaimed items using normalized weights:
 
 - Title: 35%
 - Description: 25%
@@ -123,11 +123,11 @@ The existing matching service remains the working fallback. It compares an activ
 - Location: 15%
 - Date: 10%
 
-Fields that are missing on either side are excluded and the remaining weights are normalized. Pairs scoring 60 or higher are stored. Item creation checks active reports; lost-report creation checks eligible items. Updating matching fields refreshes stored matches. Marking an item claimed or archiving it removes its matches; cancelling or resolving a report removes its matches.
+Title and description are scored by `intfloat/multilingual-e5-small`; category and location are exact comparisons; date uses a proximity formula. Fields that are missing on either side are excluded and the remaining weights are normalized. Pairs scoring 60 or higher are stored. Item creation checks active reports; lost-report creation checks eligible items. Updating matching fields refreshes stored matches. Marking an item claimed or archiving it removes its matches; cancelling or resolving a report removes its matches.
 
-The semantic matcher is an optional local service. `src/integrations/semanticMatchClient.php` posts the report and item fields to `POST /score` when `SEMANTIC_SERVICE_URL` is configured and expects `{ "score": 0-100 }`. `semantic_service/main.py` loads `intfloat/multilingual-e5-small` once at startup, encodes text with the E5 `query:` and `passage:` prefixes, and combines title, description, category, location, and date with the same weights. On a missing service, timeout, or invalid response the client returns `null`, and `PotentialMatchService` falls back to the rule-based score. The model is downloaded once and then runs offline.
+The matcher is a required local service. `src/integrations/semanticMatchClient.php` posts the report and item fields to `POST /score` and expects `{ "score": 0-100 }`. `semantic_service/main.py` loads `intfloat/multilingual-e5-small` once at startup, encodes text with the E5 `query:` and `passage:` prefixes, and combines the fields with the weights above. The client checks `GET /health` before each pass. If the service is unavailable, times out, or returns an invalid response, the write returns HTTP 503 and is rolled back; PHP never substitutes a different scoring algorithm. The model is downloaded once and then runs offline.
 
-`potential_matches.semantic_score` holds the final score, regardless of which path produced it. The system does not store separate heuristic and semantic columns.
+`potential_matches.semantic_score` holds the final score from the semantic service.
 
 ## Notifications and integration settings
 
@@ -153,10 +153,10 @@ API key values are masked in settings responses. The database setting takes prec
 - Student ownership checks protect lost reports, claims, and their private images. Account history and detail routes verify the current account and check ownership on every request.
 - Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Search filters do not apply this restriction.
 - The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
-- The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+- Password reset is implemented with a single-use code delivered by EmailJS or TextBee. Existing PHP sessions are not revoked because there is no server-side session registry. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 - Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.
-- The semantic service is optional and adds a second local process. Keep it bound to `127.0.0.1`, run it under a process manager in deployment, and treat an unavailable service as the rule-based fallback.
+- The semantic service is required and adds a second local process. Keep it bound to `127.0.0.1`, run it under a process manager in deployment, and monitor `GET /health`; matching writes fail with HTTP 503 while it is unavailable.
 
-See [semantic matching](semantic-matching.md) for the model, request flow, scoring math, calibration, fallback, performance, and operations.
+See [semantic matching](semantic-matching.md) for the model, request flow, scoring math, calibration, performance, and operations.
 
-See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details. A printable version is available as [PUP_SPOT_Backend_Architecture.pdf](PUP_SPOT_Backend_Architecture.pdf).
+See [user roles](user-roles.md), [database reference](database.md), [API reference](api.md), and [setup](setup.md) for the related details.

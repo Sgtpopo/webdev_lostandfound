@@ -6,8 +6,8 @@ PUP-SPOT has a single HTTP entry point with separate public and administrative r
 
 | Role | Responsibilities | Access |
 | --- | --- | --- |
-| Guest | Browse unclaimed found items, categories, and locations; submit a student registration | Public read routes and registration |
-| Student | Manage profile, submit lost reports, view account report and claim history, submit claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and private images |
+| Guest | Submit a student registration and use the password reset flow | Guest auth routes and registration |
+| Student | Browse the found-item catalog and supporting lookups, manage profile, submit lost reports, view account report and claim history, submit claims, receive notifications | Student session routes after account approval; ownership checks on reports, claims, and images |
 | Account Reviewer (`ac_reviewer`) | Review student registrations and student ID images; view all student accounts; view dashboard counts | Registration review, student list/detail, student ID images, own admin profile |
 | Administrator (`admin`) | Manage found items, review lost reports and claims, review student registrations, view student accounts and ID images, view dashboard counts | Admin API routes except administrator management and settings |
 | Super Administrator (`super_admin`) | All administrator work plus administrator account management and integration settings | Admin API routes plus `super_admin` routes |
@@ -29,6 +29,8 @@ Students are created through registration but cannot log in until the registrati
 
 Student accounts store a unique student number, name, optional email and phone number, a contact preference, a password hash, registration status, and the review decision. Registration requires exactly one student ID image. Login accepts an email address or student number and succeeds only for `approved` accounts. Student sessions use `user_id` and `user` keys. Protected public routes re-read the account, clear the session if the account is missing, and return HTTP 403 if the account is no longer `approved`.
 
+A student who forgets a password can request a single-use six-digit code. The server sends it through the account's preferred contact channel, falling back to the other stored channel when needed. Only a SHA-256 hash is stored, codes expire after 10 minutes, and a successful reset invalidates all other outstanding codes for that account. The request response is the same for unknown, pending, rejected, and approved accounts.
+
 Administrator accounts store a name, a password hash, and a role. Login uses the administrator name and password. Admin sessions use `admin_id` and `admin` keys. Administrator names are unique at the application level, even though the database does not have a unique constraint on `admins.name`.
 
 The public and admin interfaces can run on different ports but share PHP's session storage for the same host. Namespaced session keys let a student session and an admin session coexist without being mistaken for one another.
@@ -37,7 +39,7 @@ Lost-report and found-item dates and times cannot be later than the current time
 
 ## Route protection
 
-- Public browsing, category, location, and evidence-question routes are open.
+- Catalog browsing, item images, search, categories, locations, and evidence questions require an approved student session.
 - Lost-report creation, account history, report detail, cancellation, match lists, and match deletion require an approved student session. Detail, cancellation, and match routes are limited to the report owner.
 - Claim creation, account claim history, claim detail, claim images, evidence images, notifications, profile changes, and student ID access require an approved student session. Claim detail and images are limited to the claim owner.
 - Public routes do not accept `report_code` or `claim_code` for owner lookups. The codes remain reference values in responses.
@@ -74,7 +76,7 @@ Database grants limit operations, but they do not identify the owner of a report
 
 ## Deployment boundary
 
-The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative routes should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are present, but the project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative authentication and role checks are required. Because the project does not include CSRF tokens, rate limiting, MFA, or enforced HTTPS, the admin routes should also be restricted to the campus private network, a VPN, or an equivalent trusted boundary. If they are exposed publicly, add HTTPS, request throttling, and CSRF protection first. Password reset uses single-use codes delivered by EmailJS or TextBee. The project does not implement email verification or multi-factor authentication.
 
 For local demonstrations, run `php -S 127.0.0.1:8000 -t public` and use `/api/public/` and `/api/admin/` on the same origin. The single server does not create network isolation, so admin routes still need an external network boundary in deployment.
 

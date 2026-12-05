@@ -1,6 +1,6 @@
 # PUP-SPOT project documentation
 
-This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 4, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a local semantic matching service.
+This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 5, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a local semantic matching service.
 
 ## Documentation map
 
@@ -9,24 +9,23 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 | [Setup](setup.md) | Requirements, database initialization, environment configuration, local startup, and basic checks |
 | [API reference](api.md) | Public and admin routes, access rules, payloads, uploads, and behavior |
 | [Architecture](architecture.md) | Frontend/backend structure, request flow, authentication, services, matching, and security boundaries |
-| [Architecture PDF](PUP_SPOT_Backend_Architecture.pdf) | Printable backend architecture and implementation summary |
-| [Database](database.md) | Sixteen tables, constraints, roles, image metadata, and initialization scripts |
-| [Schema](../../docs/schema.md) | Quick field-level schema reference for all sixteen tables |
+| [Database](database.md) | Seventeen tables, constraints, roles, image metadata, and initialization scripts |
+| [Schema](../../docs/schema.md) | Quick field-level schema reference for all seventeen tables |
 | [User roles](user-roles.md) | Student, admin, Super Admin, and guest responsibilities and route protection |
 | [Development history](development-history.md) | Implementation milestones and verification limits |
 | [Repository review](repository-review.md) | Current implementation notes and remaining verification work |
-| [Semantic matching](semantic-matching.md) | Model, request flow, scoring, calibration, fallback, performance, and operations |
+| [Semantic matching](semantic-matching.md) | Model, request flow, scoring, calibration, performance, and operations |
 | [Branch workflow](branch-workflow.md) | How to maintain and publish this documentation branch |
 
 ## Current system at a glance
 
-- Public routes: browsing and search, student registration and login, profile management, student ID upload, account-based lost-report history and cancellation, potential matches, account-based claim history, claims with ownership evidence, notifications, categories, and locations.
+- Public routes: student registration and login, password reset, approved-student catalog browsing and search, profile management, student ID upload, account-based lost-report history and cancellation, potential matches, account-based claim history, claims with ownership evidence, notifications, categories, and locations.
 - Admin routes: administrator login and roles, dashboard counts, item management, lost-report review, claim review, student account and ID image viewing, locations, integration settings, and SMS gateway diagnostics.
 - Backend: native PHP using PDO and PostgreSQL, organized into controllers, services, repositories, entities, integrations, and utilities.
 - Accounts: student passwords and administrator passwords use `password_hash()` and `password_verify()`. Sessions use PHP native sessions with namespaced student and admin keys. Protected public routes re-check that the account exists and is still `approved`.
 - Images: JPEG, PNG, and WebP uploads, at most 5 MB each and five per record. Student ID images, report images, claim images, and evidence images have private access rules. Student ID images are purged after registration review and after claim handling.
 - Dates: lost and found dates and times cannot be later than the current time in `Asia/Manila`. Phone numbers accept `09XXXXXXXXX` or `+639XXXXXXXXX` and are stored as entered.
-- Matching: the rule-based matcher remains the fallback. When `SEMANTIC_SERVICE_URL` is configured, `semantic_service/` scores pairs with `intfloat/multilingual-e5-small`.
+- Matching: `semantic_service/` scores pairs with `intfloat/multilingual-e5-small`; the PHP client requires it and returns HTTP 503 when it is unavailable.
 - Notifications: in-app notifications are stored in PostgreSQL. TextBee and EmailJS read database settings first and `.env` second.
 - Local deployment: one server on port 8000 serving `/api/public/` and `/api/admin/` from `public/index.php`.
 

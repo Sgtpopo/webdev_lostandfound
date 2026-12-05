@@ -19,19 +19,21 @@ Every protected public route re-checks the student session against the `users` t
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/public/auth/register` | Guest | Submit a student registration with one student ID image; the account waits for review |
+| POST | `/api/public/auth/forgot-password` | Guest | Send a single-use password reset code through the student's email or SMS channel |
+| POST | `/api/public/auth/reset-password` | Guest | Set a new password with a valid reset code |
 | POST | `/api/public/auth/login` | Guest | Log in an approved student with `identifier` (email or student number) and `password` |
 | POST | `/api/public/auth/logout` | Student session | Clear the student session |
 | GET | `/api/public/auth/me` | Student | Return the current student profile |
 | PATCH | `/api/public/auth/profile` | Student | Update name, student number, contact details, contact preference, or password |
 | POST | `/api/public/auth/student-id` | Student | Upload or replace the student ID image |
 | GET | `/api/public/auth/student-id` | Student | Stream the current student's ID image |
-| GET | `/api/public/items` | Public | List unclaimed found items |
-| GET | `/api/public/items/search` | Public | Search or filter unclaimed found items |
-| GET | `/api/public/items/images/{imageId}` | Public | Stream a found-item image |
-| GET | `/api/public/categories` | Public | List categories |
-| GET | `/api/public/categories/{id}` | Public | Retrieve one category |
-| GET | `/api/public/locations` | Public | List locations |
-| GET | `/api/public/locations/{id}` | Public | Retrieve one location |
+| GET | `/api/public/items` | Student | List unclaimed found items |
+| GET | `/api/public/items/search` | Student | Search or filter unclaimed found items |
+| GET | `/api/public/items/images/{imageId}` | Student | Stream a found-item image |
+| GET | `/api/public/categories` | Student | List categories |
+| GET | `/api/public/categories/{id}` | Student | Retrieve one category |
+| GET | `/api/public/locations` | Student | List locations |
+| GET | `/api/public/locations/{id}` | Student | Retrieve one location |
 | POST | `/api/public/lost-reports/add` | Student | Create a lost report, optionally with images |
 | GET | `/api/public/lost-reports` | Student | List the current account's lost-report history |
 | GET | `/api/public/lost-reports/{id}` | Student owner | Retrieve one owned report |
@@ -39,7 +41,7 @@ Every protected public route re-checks the student session against the `users` t
 | GET | `/api/public/lost-reports/{id}/matches` | Student owner | List potential matches for an owned report |
 | DELETE | `/api/public/lost-reports/{id}/matches/{matchId}` | Student owner | Remove a match from an owned report |
 | GET | `/api/public/lost-reports/images/{imageId}` | Student owner | Stream a lost-report image |
-| GET | `/api/public/claims/evidence-questions` | Public | List the six ownership questions |
+| GET | `/api/public/claims/evidence-questions` | Student | List the six ownership questions |
 | GET | `/api/public/claims` | Student | List the current account's claim history |
 | POST | `/api/public/claims/add` | Student | Create a claim with evidence and optional images |
 | GET | `/api/public/claims/{id}` | Student owner | Retrieve one owned claim and its evidence |
@@ -87,6 +89,34 @@ If the same student number belongs to a `rejected` registration, the request rep
 - Any other non-approved status is refused.
 
 Successful login regenerates the session ID and stores the student session.
+
+### Password reset
+
+`POST /api/public/auth/forgot-password` accepts JSON:
+
+~~~json
+{
+  "identifier": "student@example.com"
+}
+~~~
+
+`identifier` can be an email address or student number. For an `approved` account, the server creates a random single-use six-digit code, stores only its SHA-256 hash in `password_reset_tokens`, and sends the code through `default_contact_pref`. If the preferred channel is unavailable, it tries the other stored contact channel. Codes expire after 10 minutes, and a new request invalidates older unused codes for the same account.
+
+Unknown, pending, rejected, and approved identifiers all get HTTP 200 with the same message, so the route cannot be used to enumerate students. Pending and rejected accounts do not receive a code, and a missing `identifier` returns HTTP 400.
+
+`POST /api/public/auth/reset-password` accepts JSON:
+
+~~~json
+{
+  "token": "the code from the email or SMS message",
+  "password": "NewPassword123!",
+  "confirm_password": "NewPassword123!"
+}
+~~~
+
+`token` is the code from the message; `code` is accepted as an alias. The new password must be at least 8 characters. `confirm_password` is optional but must match when supplied. A valid code can be used once. Success returns HTTP 200 and does not create a session, so the student logs in again with the new password. Missing, expired, already-used, or non-approved account codes return HTTP 400 with `Invalid or expired password reset code.`
+
+Existing PHP sessions are not revoked by a password reset because the application does not maintain a server-side session registry. Request rate limiting is also not implemented, so a public deployment should add throttling in front of both password reset routes.
 
 ### Lost reports
 
@@ -246,7 +276,7 @@ Changing item or report fields that participate in matching refreshes stored mat
 - Image uploads accept JPEG, PNG, and WebP, at most 5 MB per file. A record supports up to five images. Student registration and replacement require exactly one student ID image.
 - Image responses set the stored MIME type, content length, `X-Content-Type-Options: nosniff`, and cache headers. Student ID, lost-report, claim, and evidence images are private; item images are public.
 - In-app notifications are created for registration approval or rejection, report creation and cancellation, claim submission and review, and new potential matches. Registration approval and rejection also attempt email or SMS using the student's contact preference. Provider delivery requires TextBee or EmailJS configuration.
-- Semantic matching is optional. `SEMANTIC_SERVICE_URL` enables the PHP client, which calls the local multilingual-e5-small service. If that service is unreachable or returns invalid data, the rule-based score is used instead.
+- Semantic matching is required. The PHP client defaults to the local multilingual-e5-small service and checks `GET /health` before a matching pass. If the service is unreachable or returns invalid data, matching writes return HTTP 503 instead of using a rule-based score.
 
 ## Source files
 
@@ -256,6 +286,6 @@ Changing item or report fields that participate in matching refreshes stored mat
 - Session guards: `src/utils/sessionUtils.php`
 - Request parsing and validation: `src/utils/requestUtils.php`
 - Integration settings: `src/utils/integrationConfig.php`, `src/services/settingService.php`
-- Entry points: `public/index.php`, `admin/index.php`
+- Entry points: `public/index.php`
 
 Check the controller and service source before relying on an undocumented response field or exact validation message.

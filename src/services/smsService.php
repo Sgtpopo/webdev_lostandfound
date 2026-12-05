@@ -108,4 +108,16 @@ class SMSService {
             "PUP-SPOT";
         return $this->textBeeClient->sendSMS($message, $user['phone_number']);
     }
+
+    public function sendSMSPasswordReset(array $user, string $token, int $ttlMinutes): array {
+        $name = $user['full_name'];
+        $message = "*PUP-SPOT Automated Notification*\n" .
+            "Hi $name,\n\n" .
+            "Your PUP-SPOT password reset code is:\n" .
+            "$token\n\n" .
+            "This code expires in $ttlMinutes minutes and can be used only once. If you did not request a password reset, ignore this message.\n\n" .
+            "Thank You,\n" .
+            "PUP-SPOT";
+        return $this->textBeeClient->sendSMS($message, $user['phone_number']);
+    }
 }

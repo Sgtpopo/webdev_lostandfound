@@ -187,6 +187,18 @@ CREATE TABLE notifications (
         CHECK (status IN ('unread', 'read'))
 );
 
+-- 17. PASSWORD_RESET_TOKENS
+-- Only the SHA-256 hash of a reset code is stored. Rows are single-use and
+-- expire, and a new request removes any older unused codes for that user.
+CREATE TABLE password_reset_tokens (
+    password_reset_token_id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    token_hash VARCHAR(64) NOT NULL UNIQUE,
+    expires_at TIMESTAMP NOT NULL,
+    used_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Helpful lookup indexes.
 CREATE INDEX idx_items_category ON items(category_id);
 CREATE INDEX idx_items_location ON items(location_id);
@@ -199,6 +211,8 @@ CREATE INDEX idx_claims_status ON claims(status);
 CREATE INDEX idx_claim_evidence_claim ON claim_evidence(claim_id);
 CREATE INDEX idx_notifications_user ON notifications(user_id);
 CREATE INDEX idx_notifications_status ON notifications(status);
+CREATE INDEX idx_password_reset_tokens_user ON password_reset_tokens(user_id);
+CREATE INDEX idx_password_reset_tokens_expires ON password_reset_tokens(expires_at);
 
 -- Controlled resubmission for rejected registrations.
 --

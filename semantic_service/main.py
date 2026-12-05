@@ -21,6 +21,8 @@ Environment:
     SEMANTIC_MODEL_CACHE   Optional Hugging Face cache directory
     SEMANTIC_COSINE_FLOOR  Cosine mapped to 0 similarity (default 0.72)
     SEMANTIC_COSINE_CEILING Cosine mapped to 1 similarity (default 0.95)
+    SEMANTIC_LOG_SCORES    Print one line per score to the terminal (default 1;
+                           set 0 to silence)
 
 The service never logs report or item text.
 """
@@ -45,6 +47,7 @@ CACHE_ENTRIES = 1024
 
 TEXT_COSINE_FLOOR = float(os.getenv("SEMANTIC_COSINE_FLOOR", "0.72"))
 TEXT_COSINE_CEILING = float(os.getenv("SEMANTIC_COSINE_CEILING", "0.95"))
+LOG_SCORES = os.getenv("SEMANTIC_LOG_SCORES", "1") != "0"
 
 FIELD_WEIGHTS = {
     "title": 0.35,
@@ -324,6 +327,13 @@ class SemanticMatchHandler(BaseHTTPRequestHandler):
             )
             self._send_json(500, {"message": "Failed to score the match."})
             return
+
+        if LOG_SCORES:
+            components = result.get("components", {})
+            parts = " ".join(
+                f"{name}={value:.2f}" for name, value in components.items()
+            )
+            print(f"[score] {result['score']:.2f} {parts}".rstrip(), flush=True)
 
         self._send_json(200, result)
 

@@ -1,6 +1,6 @@
 # System architecture
 
-PUP-SPOT is a native PHP and PostgreSQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/`.
+PUP-SPOT is a native PHP and MariaDB/MySQL application with a single HTTP entry point, `public/index.php`. It serves both the student-facing public API and the administrative API. It does not use a PHP framework, ORM, or build step. Browser HTML, CSS, and JavaScript live under `public/`.
 
 ## High-level structure
 
@@ -14,7 +14,7 @@ Browser
           |-- /api/admin/...
           |-- public/index.php -> AdminController -> admin database role
 
-Controllers -> Services -> Repositories -> PostgreSQL
+Controllers -> Services -> Repositories -> MariaDB
                     |             |
                     |             +-> image metadata
                     +-> ImageService -> storage/
@@ -62,7 +62,7 @@ Student lost reports and claims are listed and opened by account. `GET /api/publ
 ## Request lifecycle
 
 1. A browser loads the relevant HTML page and sends an API request to `/api/public/` or `/api/admin/`.
-2. `public/index.php` loads dependencies, selects the controller from the path, and opens the matching PostgreSQL PDO connection.
+2. `public/index.php` loads dependencies, selects the controller from the path, and opens the matching MariaDB PDO connection.
 3. The controller strips query parameters from the route path and checks session authorization for protected routes.
 4. Request data is read as JSON or multipart form data. Uploaded files are passed to the relevant service.
 5. The service validates fields and references, rejects future lost and found dates in Philippine time, coordinates transactions, saves image files, refreshes potential matches, and creates notifications.
@@ -82,7 +82,7 @@ The schema has seventeen tables:
 
 Found items reference one category and one location. `items.logged_by` records the administrator who logged the item; `items.submitted_by` records the student or person who handed it in. Lost reports and claims require a `user_id`, so they can only be created by an authenticated student. Claims reference the item being claimed and store the reviewing administrator and review timestamp. Claim evidence answers use application-defined question IDs 1 through 6, with a unique answer per claim and question.
 
-Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. Resubmission runs through the `resubmit_registration()` database function, so the public role never receives direct `UPDATE` access to the review columns. `AccountReviewService` owns this workflow and commits the status change together with the in-app notification; email and SMS notices run after the commit and cannot roll it back.
+Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. Resubmission runs through the `resubmit_registration()` stored procedure, so the public user never receives direct `UPDATE` access to the review columns. `AccountReviewService` owns this workflow and commits the status change together with the in-app notification; email and SMS notices run after the commit and cannot roll it back.
 
 Potential matches are unique per report and item. `potential_matches.semantic_score` stores the score returned by the semantic matching service. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status. Password reset codes belong to a student, store only a unique SHA-256 hash, expire after 10 minutes, and are marked used when consumed.
 
@@ -152,7 +152,7 @@ API key values are masked in settings responses. The database setting takes prec
 - `ac_reviewer` accounts are restricted in the controller to registration review, student account viewing, student ID images, and self-profile routes. Treat them as trusted reviewers with access to sensitive student ID evidence.
 - Student ownership checks protect lost reports, claims, and their private images. Account history and detail routes verify the current account and check ownership on every request.
 - Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Search filters do not apply this restriction.
-- The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
+- The public database user is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
 - Password reset is implemented with a single-use code delivered by EmailJS or TextBee. Existing PHP sessions are not revoked because there is no server-side session registry. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 - Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.
 - The semantic service is required and adds a second local process. Keep it bound to `127.0.0.1`, run it under a process manager in deployment, and monitor `GET /health`; matching writes fail with HTTP 503 while it is unavailable.

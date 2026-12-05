@@ -4,7 +4,7 @@ class Claim {
     private int $user_id;
     private int $item_id;
     private string $claim_code;
-    private string $status; // automatically set to "pending" by PostgreSQL
+    private string $status; // automatically set to "pending" by MariaDB default
 
     public function __construct(
         int $user_id,

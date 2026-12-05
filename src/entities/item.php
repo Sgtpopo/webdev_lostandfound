@@ -9,7 +9,7 @@ class Item {
     private ?string $time_found;
     private ?string $submitted_by;
     private ?int $logged_by;
-    private string $status; // automatically set to "unclaimed" by PostgreSQL
+    private string $status; // automatically set to "unclaimed" by MariaDB default
 
     public function __construct(
         int $category_id,

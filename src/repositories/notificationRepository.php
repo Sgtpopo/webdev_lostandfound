@@ -39,8 +39,7 @@ class NotificationRepository {
     public function create(int $userId, string $description): array|false {
         $stmt = $this->connection->prepare(
             'INSERT INTO notifications (user_id, description)
-            VALUES (:userId, :description)
-            RETURNING notification_id, user_id, description, created_at, status'
+            VALUES (:userId, :description)'
         );
 
         $stmt->execute([
@@ -48,6 +47,15 @@ class NotificationRepository {
             'description' => $description
         ]);
 
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $notificationId = (int) $this->connection->lastInsertId();
+        $stmt = $this->connection->prepare(
+            'SELECT notification_id, user_id, description, created_at, status FROM notifications WHERE notification_id = :id'
+        );
+        $stmt->execute(['id' => $notificationId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 

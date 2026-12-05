@@ -9,7 +9,7 @@ class LostReport {
     private ?string $description;
     private ?string $date_lost;
     private ?string $time_lost;
-    private string $status; // automatically set to "active" by PostgreSQL
+    private string $status; // automatically set to "active" by MariaDB default
 
     public function __construct(
         int $user_id,

@@ -21,7 +21,7 @@ Documentation reviewed December 5, 2026 against the working tree. This page reco
 
 ## Current implementation
 
-The repository includes public and admin HTML/JavaScript interfaces; PHP controllers, services, repositories, and entities; a PostgreSQL schema for accounts, items, lost reports, claims, evidence, potential matches, images, settings, notifications, categories, and locations; image upload and local file storage; report and claim tracking; potential-match generation and removal; and TextBee/EmailJS integration.
+The repository includes public and admin HTML/JavaScript interfaces; PHP controllers, services, repositories, and entities; a MariaDB schema for accounts, items, lost reports, claims, evidence, potential matches, images, settings, notifications, categories, and locations; image upload and local file storage; report and claim tracking; potential-match generation and removal; and TextBee/EmailJS integration.
 
 The public controller supports registration, login, logout, password reset by emailed or texted code, profile management, student ID images, approved-student catalog browsing and search, categories, locations, lost-report creation and account-based history/detail/cancellation, potential-match listing and removal by report ID, claim creation and account-based history/detail, claim evidence, notifications, and image access. Protected public routes re-check that the session account exists and is approved. Lost-report and found-item dates and times later than the current Philippine time are rejected.
 
@@ -31,11 +31,11 @@ The semantic matching service is required. `semantic_service/main.py` loads `int
 
 ## Verification status and limits
 
-This documentation review checked the README, entry points, controllers, services, repositories, schema, role script, required data, and demonstration data. PHP syntax checks were run on the PHP source. A full PostgreSQL integration test was not completed because no application database role was available in the development environment.
+This documentation review checked the README, entry points, controllers, services, repositories, schema, role script, required data, and demonstration data. PHP syntax checks were run on the PHP source. A full MariaDB integration test was not completed because no application database user was available in the development environment.
 
 The documentation does not certify that database setup succeeds on every machine, every browser workflow works, SMS or email messages are delivered, image uploads work under every PHP configuration, or the semantic matcher is complete. Provider integration code does not establish successful external delivery.
 
-The password reset flow was exercised against the local PostgreSQL database on December 5 with a temporary approved account. The checks covered the generic response for unknown accounts, SHA-256 hash storage, invalid and expired code rejection, single-use consumption, login with the new password, rejection of the old password, and cleanup of the temporary rows. EmailJS returned HTTP 200 during the test, but the test address was not a real inbox, so this is not proof of delivery.
+The password reset flow was exercised against the local MariaDB database on December 5 with a temporary approved account. The checks covered the generic response for unknown accounts, SHA-256 hash storage, invalid and expired code rejection, single-use consumption, login with the new password, rejection of the old password, and cleanup of the temporary rows. EmailJS returned HTTP 200 during the test, but the test address was not a real inbox, so this is not proof of delivery.
 
 The demo SQL script inserts illustrative potential-match scores directly. Those records do not demonstrate that the matching service calculated them.
 

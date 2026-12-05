@@ -12,8 +12,7 @@ class PasswordResetRepository {
 
         $stmt = $this->connection->prepare(
             "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
-            VALUES (:userId, :tokenHash, CURRENT_TIMESTAMP + INTERVAL '$ttlMinutes minutes')
-            RETURNING password_reset_token_id, user_id, expires_at, created_at"
+            VALUES (:userId, :tokenHash, CURRENT_TIMESTAMP + INTERVAL '$ttlMinutes minutes')"
         );
 
         $stmt->execute([
@@ -21,6 +20,15 @@ class PasswordResetRepository {
             'tokenHash' => $tokenHash
         ]);
 
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $tokenId = (int) $this->connection->lastInsertId();
+        $stmt = $this->connection->prepare(
+            'SELECT password_reset_token_id, user_id, expires_at, created_at FROM password_reset_tokens WHERE password_reset_token_id = :id'
+        );
+        $stmt->execute(['id' => $tokenId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 

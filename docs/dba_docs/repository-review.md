@@ -4,7 +4,7 @@ Source baseline: current working tree. This review summarizes the backend struct
 
 ## Current structure
 
-The repository now contains a fresh seventeen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, password reset by emailed or texted code, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
+The repository now contains a fresh seventeen-table MariaDB schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, password reset by emailed or texted code, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
 
 The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and the single local server:
 
@@ -50,7 +50,7 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 
 ## Remaining items to verify or improve
 
-- Run the schema, required data, role, and demo scripts against PostgreSQL and test the main student and admin workflows end to end.
+- Run the schema, required data, user, and demo scripts against MariaDB and test the main student and admin workflows end to end.
 - Verify the public role grants by exercising every public endpoint with `lostandfound_public`.
 - Verify TextBee and EmailJS delivery with approved test credentials and record provider responses.
 - Test session behavior on the single server with browser cookies and API clients.

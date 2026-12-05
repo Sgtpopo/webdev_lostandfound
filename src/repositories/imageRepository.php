@@ -42,10 +42,9 @@ class ImageRepository {
             VALUES (:entityId, :storageKey, :mimeType)";
 
         if (isset($imageTable['conflict_column'])) {
-            $sql .= " ON CONFLICT ({$imageTable['conflict_column']})
-                DO UPDATE SET storage_key = EXCLUDED.storage_key,
-                    mime_type = EXCLUDED.mime_type,
-                    created_at = CURRENT_TIMESTAMP";
+            $sql .= " ON DUPLICATE KEY UPDATE storage_key = VALUES(storage_key),
+                mime_type = VALUES(mime_type),
+                created_at = CURRENT_TIMESTAMP";
         }
 
         $stmt = $this->connection->prepare($sql);
@@ -72,25 +71,45 @@ class ImageRepository {
 
     public function deleteForEntity(string $entityType, int $entityId, int $imageId): array|false {
         $imageTable = $this->imageTables[$entityType];
+        // First get the storage_key before deleting
+        $stmt = $this->connection->prepare(
+            "SELECT storage_key FROM {$imageTable['table']}
+            WHERE {$imageTable['id']} = :imageId AND {$imageTable['foreign_key']} = :entityId"
+        );
+        $stmt->execute(['imageId' => $imageId, 'entityId' => $entityId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row) {
+            return false;
+        }
+
         $stmt = $this->connection->prepare(
             "DELETE FROM {$imageTable['table']}
-            WHERE {$imageTable['id']} = :imageId AND {$imageTable['foreign_key']} = :entityId
-            RETURNING storage_key"
+            WHERE {$imageTable['id']} = :imageId AND {$imageTable['foreign_key']} = :entityId"
         );
         $stmt->execute(['imageId' => $imageId, 'entityId' => $entityId]);
 
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row;
     }
 
     public function deleteStudentIdImage(int $userId): array|false {
+        // First get the storage_key before deleting
         $stmt = $this->connection->prepare(
-            'DELETE FROM student_id_images
-            WHERE user_id = :userId
-            RETURNING storage_key'
+            'SELECT storage_key FROM student_id_images WHERE user_id = :userId'
+        );
+        $stmt->execute(['userId' => $userId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row) {
+            return false;
+        }
+
+        $stmt = $this->connection->prepare(
+            'DELETE FROM student_id_images WHERE user_id = :userId'
         );
         $stmt->execute(['userId' => $userId]);
 
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row;
     }
 
     public function getById(string $entityType, int $imageId): array|false {

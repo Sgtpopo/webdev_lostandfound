@@ -24,7 +24,7 @@ WHERE NOT EXISTS (
 );
 
 -- Campus locations used by found items and lost reports.
-INSERT INTO locations (name)
+INSERT IGNORE INTO locations (name)
 VALUES
     ('Library'),
     ('Computer Laboratory'),
@@ -53,8 +53,7 @@ VALUES
     ('Eco-Park'),
     ('Eco-Park Washroom'),
     ('1st Floor Washroom'),
-    ('2nd Floor Washroom')
-ON CONFLICT (name) DO NOTHING;
+    ('2nd Floor Washroom');
 
 -- Bootstrap the first Super Administrator.
 --

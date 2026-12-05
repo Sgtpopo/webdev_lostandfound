@@ -96,9 +96,7 @@ class UserRepository {
             ) VALUES (
                 :fullName, :studentNumber, :email, :phoneNumber,
                 :defaultContactPref, :password, \'pending\'
-            ) RETURNING user_id, full_name, student_number, email,
-                phone_number, default_contact_pref, registration_status,
-                reviewed_by, reviewed_at, created_at'
+            )'
         );
 
         $stmt->execute([
@@ -110,7 +108,12 @@ class UserRepository {
             'password' => $user->getPassword()
         ]);
 
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $userId = (int) $this->connection->lastInsertId();
+        return $this->getById($userId);
     }
 
     public function update(int $userId, array $data): bool {
@@ -135,13 +138,14 @@ class UserRepository {
 
     public function resubmit(int $userId, User $user): bool {
         // The public role has no direct UPDATE grant on registration_status,
-        // reviewed_by, or reviewed_at. This SECURITY DEFINER function performs
+        // reviewed_by, or reviewed_at. This stored procedure performs
         // the narrow rejected -> pending reset on its behalf.
         $stmt = $this->connection->prepare(
-            'SELECT resubmit_registration(
+            'CALL resubmit_registration(
                 :userId, :fullName, :studentNumber, :email,
-                :phoneNumber, :defaultContactPref, :password
-            ) AS resubmitted'
+                :phoneNumber, :defaultContactPref, :password,
+                @resubmitted
+            )'
         );
 
         $stmt->execute([
@@ -154,7 +158,9 @@ class UserRepository {
             'password' => $user->getPassword()
         ]);
 
-        return (bool) $stmt->fetchColumn();
+        $result = $this->connection->query('SELECT @resubmitted AS resubmitted');
+        $row = $result->fetch(PDO::FETCH_ASSOC);
+        return (bool) ($row['resubmitted'] ?? false);
     }
 
     public function updateRegistrationStatus(int $userId, string $status, int $reviewedBy): bool {
@@ -177,9 +183,8 @@ class UserRepository {
         $stmt = $this->connection->prepare(
             'INSERT INTO student_id_images (user_id, storage_key, mime_type)
             VALUES (:userId, :storageKey, :mimeType)
-            ON CONFLICT (user_id)
-            DO UPDATE SET storage_key = EXCLUDED.storage_key,
-                mime_type = EXCLUDED.mime_type,
+            ON DUPLICATE KEY UPDATE storage_key = VALUES(storage_key),
+                mime_type = VALUES(mime_type),
                 created_at = CURRENT_TIMESTAMP'
         );
 

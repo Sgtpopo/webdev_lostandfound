@@ -6,9 +6,9 @@ Follow the root [README](../../README.md) for the installation walkthrough; this
 
 - Git
 - PHP 8.0 or later
-- PostgreSQL
-- PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
-- A PostgreSQL client such as pgAdmin or psql
+- MariaDB/MySQL
+- PHP extensions: `pdo_mysql`, `curl`, `fileinfo`, and `session`
+- A MariaDB/MySQL client such as DBeaver, MySQL Workbench, or the mysql CLI
 - A browser; Postman or another HTTP client is useful for API checks
 - Python 3.12 and `uv` only if you run the semantic matching service
 
@@ -31,11 +31,11 @@ git clone https://github.com/grp05-dba/grp05_lostandfound.git
 cd grp05_lostandfound
 ~~~
 
-Create the database `grp05_lostandfounddb`, then run the SQL files in this order:
+Create the database `lostandfounddb`, then run the SQL files in this order:
 
-1. `sql/lostandfounddb_script.sql` creates the seventeen tables and indexes.
+1. `sql/lostandfounddb_script.sql` creates the seventeen tables, indexes, and the `resubmit_registration` stored procedure.
 2. `sql/lostandfounddb_necessary_data_script.sql` inserts categories, locations, the first Super Administrator, and the bootstrap Account Reviewer.
-3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles. Replace both placeholder passwords before running it as a PostgreSQL administrator.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin users. Replace both placeholder passwords before running it as a MariaDB/MySQL administrator.
 4. `sql/lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
 The schema is a fresh development initializer, not a migration from the older eight-table schema. See [schema.md](../schema.md) for a field-level summary. Use a disposable database for demonstrations and testing.
@@ -58,14 +58,14 @@ Copy `.env.example` to `.env` in the repository root. The application reads it w
 cp .env.example .env
 ~~~
 
-Set the PostgreSQL host, port, and database name, then configure the two application database roles:
+Set the MariaDB/MySQL host, port, and database name, then configure the two application database users:
 
-| Variables | Sample role | Used by |
+| Variables | Sample user | Used by |
 | --- | --- | --- |
 | `DB_PUBLIC_USER`, `DB_PUBLIC_PASSWORD` | `lostandfound_public` | Public API |
 | `DB_USER`, `DB_PASSWORD` | `lostandfound_app` | Admin API |
 
-Use the same passwords entered in the role-creation SQL script. Do not use PostgreSQL's built-in `postgres` superuser for application connections.
+Use the same passwords entered in the role-creation SQL script. Do not use MariaDB/MySQL's built-in `root` superuser for application connections.
 
 TextBee and EmailJS settings are optional. You can leave provider credentials as placeholders in `.env`, or set them through the admin settings page after logging in. Database settings take precedence over `.env` values.
 
@@ -162,7 +162,7 @@ Students can request a single-use password reset code through their email or SMS
 | --- | --- |
 | `php` is not recognized | Install PHP or add its executable directory to `PATH` |
 | `could not find driver` | Enable `pdo_pgsql` in the active PHP CLI configuration |
-| PostgreSQL connection error | Confirm PostgreSQL is running and check `DB_HOST`, `DB_PORT`, `DB_NAME`, role names, and passwords |
+| MariaDB connection error | Confirm MariaDB/MySQL is running and check `DB_HOST`, `DB_PORT`, `DB_NAME`, user names, and passwords |
 | Missing table or relation | Run the new schema script against the database named in `.env`; older schemas are incompatible |
 | Categories or locations do not appear | Run the necessary-data script after the schema |
 | Cannot log in as administrator | Use the bootstrap credentials, then change the password after login |

@@ -21,8 +21,7 @@ class ClaimEvidenceRepository {
     public function create(ClaimEvidence $evidence): array|false {
         $stmt = $this->connection->prepare(
             'INSERT INTO claim_evidence (claim_id, question_id, answer)
-            VALUES (:claimId, :questionId, :answer)
-            RETURNING evidence_id, claim_id, question_id, answer'
+            VALUES (:claimId, :questionId, :answer)'
         );
 
         $stmt->execute([
@@ -31,6 +30,15 @@ class ClaimEvidenceRepository {
             'answer' => $evidence->getAnswer()
         ]);
 
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $evidenceId = (int) $this->connection->lastInsertId();
+        $stmt = $this->connection->prepare(
+            'SELECT evidence_id, claim_id, question_id, answer FROM claim_evidence WHERE evidence_id = :id'
+        );
+        $stmt->execute(['id' => $evidenceId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 

@@ -58,8 +58,7 @@ class AdminRepository {
     public function create(Admin $admin): array|false {
         $stmt = $this->connection->prepare(
             'INSERT INTO admins (name, password, role)
-            VALUES (:name, :password, :role)
-            RETURNING admin_id, name, role, created_at'
+            VALUES (:name, :password, :role)'
         );
 
         $stmt->execute([
@@ -68,6 +67,15 @@ class AdminRepository {
             'role' => $admin->getRole()
         ]);
 
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $adminId = (int) $this->connection->lastInsertId();
+        $stmt = $this->connection->prepare(
+            'SELECT admin_id, name, role, created_at FROM admins WHERE admin_id = :id'
+        );
+        $stmt->execute(['id' => $adminId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 

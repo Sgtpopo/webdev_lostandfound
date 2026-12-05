@@ -8,7 +8,7 @@ The short version: PHP owns matching rules, thresholds, storage, and notificatio
 
 The E5 model has about 117 million parameters. It takes several seconds to load and roughly 1 GB of RAM while resident. PHP discards request state after every request, so loading the model inside `public/index.php` would reload it on each match and block the single-threaded `php -S` server. Keeping it in a long-running local process is the only practical option.
 
-`SemanticMatchClient` posts to `SEMANTIC_SERVICE_URL`, which defaults to `http://127.0.0.1:8100`. The service is a required local dependency, like PostgreSQL, not a public API.
+`SemanticMatchClient` posts to `SEMANTIC_SERVICE_URL`, which defaults to `http://127.0.0.1:8100`. The service is a required local dependency, like MariaDB, not a public API.
 
 ## Request flow
 

@@ -51,7 +51,7 @@ class ItemRepository {
             :timeFound,
             :loggedBy,
             :submittedBy
-            ) RETURNING *');
+            )');
 
         $stmt->execute([
             'categoryId' => $item->getCategoryId(),
@@ -64,7 +64,12 @@ class ItemRepository {
             'submittedBy' => $item->getSubmittedBy()
         ]);
 
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$stmt->rowCount()) {
+            return false;
+        }
+
+        $itemId = (int) $this->connection->lastInsertId();
+        return $this->getById($itemId);
     }
 
     public function update(int $itemId, array $data): bool {
@@ -104,7 +109,7 @@ class ItemRepository {
         $parameters = ['status' => 'unclaimed'];
 
         if (!empty($filters['title'])) {
-            $sql .= ' AND items.title ILIKE :title';
+            $sql .= ' AND items.title LIKE :title';
             $parameters['title'] = '%' . $filters['title'] . '%';
         }
 
@@ -119,7 +124,7 @@ class ItemRepository {
         }
 
         if (!empty($filters['location_found'])) {
-            $sql .= ' AND locations.name ILIKE :locationFound';
+            $sql .= ' AND locations.name LIKE :locationFound';
             $parameters['locationFound'] = '%' . $filters['location_found'] . '%';
         }
 
@@ -133,7 +138,7 @@ class ItemRepository {
             $parameters['timeFound'] = $filters['time_found'];
         }
 
-        $sql .= ' ORDER BY items.date_found DESC NULLS LAST, items.time_found DESC NULLS LAST';
+        $sql .= ' ORDER BY items.date_found IS NULL, items.date_found DESC, items.time_found IS NULL, items.time_found DESC';
 
         $stmt = $this->connection->prepare($sql);
         $stmt->execute($parameters);

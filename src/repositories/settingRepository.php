@@ -31,9 +31,8 @@ class SettingRepository {
         $stmt = $this->connection->prepare(
             'INSERT INTO settings (settings_key, settings_val, updated_by, updated_at)
             VALUES (:key, :value, :adminId, CURRENT_TIMESTAMP)
-            ON CONFLICT (settings_key)
-            DO UPDATE SET settings_val = EXCLUDED.settings_val,
-                updated_by = EXCLUDED.updated_by,
+            ON DUPLICATE KEY UPDATE settings_val = VALUES(settings_val),
+                updated_by = VALUES(updated_by),
                 updated_at = CURRENT_TIMESTAMP'
         );
 

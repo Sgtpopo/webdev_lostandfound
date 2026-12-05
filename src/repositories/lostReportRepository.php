@@ -93,7 +93,7 @@ class LostReportRepository {
             ) VALUES (
                 :userId, :categoryId, :locationId, :reportCode, :title, :description,
                 :dateLost, :timeLost
-            ) RETURNING *');
+            )');
 
         $stmt->execute([
             'userId' => $report->getUserId(),
@@ -106,13 +106,12 @@ class LostReportRepository {
             'timeLost' => $report->getTimeLost()
         ]);
 
-        $createdReport = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$createdReport) {
+        if (!$stmt->rowCount()) {
             return false;
         }
 
-        return $this->getById((int) $createdReport['lost_report_id']);
+        $reportId = (int) $this->connection->lastInsertId();
+        return $this->getById($reportId);
     }
 
     public function getEligibleReports(string $dateFound): array {

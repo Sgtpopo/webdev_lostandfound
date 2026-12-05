@@ -8,9 +8,9 @@ This guide covers local setup. Deeper documentation is under `docs/dba_docs/`.
 
 - Git
 - PHP 8.0 or later
-- PostgreSQL
-- PHP extensions: `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`
-- A PostgreSQL client such as pgAdmin or psql
+- MariaDB
+- PHP extensions: `pdo_mysql`, `mysqli`, `curl`, `fileinfo`, and `session`
+- A MariaDB client such as DBeaver, MySQL Workbench, or the mysql CLI
 - Python 3.12 and `uv` to run the semantic matching service
 
 TextBee and EmailJS are optional. They are only needed for SMS and email delivery. The application still stores in-app notifications and database-backed records without them.
@@ -33,20 +33,20 @@ cd grp05_lostandfound
 
 ## 2. Create and initialize the database
 
-Start PostgreSQL and open pgAdmin. Connect to your server, create the project database, then open the Query Tool for that database.
+Start MariaDB and open your database client. Connect to your server, create the project database, then run the SQL scripts.
 
 ```sql
-CREATE DATABASE grp05_lostandfounddb;
+CREATE DATABASE lostandfounddb;
 ```
 
 Run the SQL scripts from `sql/` in this order:
 
-1. `sql/lostandfounddb_script.sql` creates the seventeen tables and indexes.
+1. `sql/lostandfounddb_script.sql` creates the seventeen tables and indexes, and the `resubmit_registration` stored procedure.
 2. `sql/lostandfounddb_necessary_data_script.sql` inserts categories, campus locations, and the first Super Administrator.
-3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin application roles and grants.
+3. `sql/lostandfounddb_role_creation_sample_script.sql` creates the public and admin application users and grants.
 4. `sql/lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
 
-The role-creation script must be run by a PostgreSQL administrator. Replace both occurrences of `enter_your_password_here` with private passwords before running it. Do not use the PostgreSQL `postgres` superuser as an application connection.
+The role-creation script must be run by a MariaDB/MySQL administrator. Replace both placeholder passwords before running it. Do not use the MariaDB/MySQL `root` superuser as an application connection.
 
 The schema is a fresh development rewrite. It is not a migration from the older eight-table schema.
 
@@ -76,7 +76,7 @@ php --ini
 php -m
 ```
 
-Look for `pdo_pgsql`, `pgsql`, `curl`, `fileinfo`, and `session`. Enable any missing extension in the active `php.ini`, then check again.
+Look for `pdo_mysql`, `mysqli`, `curl`, `fileinfo`, and `session`. Enable any missing extension in the active `php.ini`, then check again.
 
 ## 4. Configure environment variables
 
@@ -98,19 +98,19 @@ Set the database connection values. Use the passwords from the role-creation scr
 
 ```ini
 DB_HOST=localhost
-DB_PORT=5432
+DB_PORT=3306
 DB_NAME=lostandfounddb
 
-# Admin API database role
+# Admin API database user
 DB_USER=lostandfound_app
-DB_PASSWORD=your_app_role_password
+DB_PASSWORD=your_app_user_password
 
-# Public API database role
+# Public API database user
 DB_PUBLIC_USER=lostandfound_public
-DB_PUBLIC_PASSWORD=your_public_role_password
+DB_PUBLIC_PASSWORD=your_public_user_password
 ```
 
-The public API uses the restricted `lostandfound_public` role. The admin API uses the broader `lostandfound_app` role. Keep both passwords private.
+The public API uses the restricted `lostandfound_public` user. The admin API uses the broader `lostandfound_app` user. Keep both passwords private.
 
 ### Optional: notifications
 
@@ -204,9 +204,9 @@ Admin authentication and role checks are required, and password reset uses singl
 | Issue | What to check |
 | --- | --- |
 | `php` command not found | Install PHP or add its executable directory to `PATH` |
-| `could not find driver` | Enable `pdo_pgsql` in the active PHP configuration |
-| PostgreSQL connection failed | Confirm PostgreSQL is running and verify the database values in `.env` |
-| Database does not exist | Create `grp05_lostandfounddb` before running the SQL scripts |
+| `could not find driver` | Enable `pdo_mysql` in the active PHP configuration |
+| MariaDB connection failed | Confirm MariaDB/MySQL is running and verify the database values in `.env` |
+| Database does not exist | Create `lostandfounddb` before running the SQL scripts |
 | Relation or table does not exist | Run the current schema script against the correct database; older schemas are incompatible |
 | Categories or locations are missing | Run the necessary-data script after the schema |
 | Administrator login fails | Use the bootstrap account, then change the password after login |

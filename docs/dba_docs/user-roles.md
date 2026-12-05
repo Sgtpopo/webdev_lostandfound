@@ -1,6 +1,6 @@
 # User roles and access model
 
-PUP-SPOT has a single HTTP entry point with separate public and administrative route families, separate PostgreSQL application connections, and individual application accounts. It uses PHP native sessions for student and administrator authentication.
+PUP-SPOT has a single HTTP entry point with separate public and administrative route families, separate MariaDB/MySQL application connections, and individual application accounts. It uses PHP native sessions for student and administrator authentication.
 
 ## Roles
 
@@ -11,7 +11,7 @@ PUP-SPOT has a single HTTP entry point with separate public and administrative r
 | Account Reviewer (`ac_reviewer`) | Review student registrations and student ID images; view all student accounts; view dashboard counts | Registration review, student list/detail, student ID images, own admin profile |
 | Administrator (`admin`) | Manage found items, review lost reports and claims, review student registrations, view student accounts and ID images, view dashboard counts | Admin API routes except administrator management and settings |
 | Super Administrator (`super_admin`) | All administrator work plus administrator account management and integration settings | Admin API routes plus `super_admin` routes |
-| PostgreSQL administrator | Create the database, run schema/data/role scripts, and maintain database roles | Setup and maintenance only; not an application connection |
+| MariaDB/MySQL administrator | Create the database, run schema/data/user scripts, and maintain database users | Setup and maintenance only; not an application connection |
 
 Students are created through registration but cannot log in until the registration is approved. The required-data SQL script inserts the first Super Administrator and a bootstrap Account Reviewer; additional administrators are created by a Super Admin.
 
@@ -66,13 +66,13 @@ Student ID images are sensitive administrative evidence. Reviewers can view them
 
 - The public route family uses `Connection::getPublicConnection()` with `DB_PUBLIC_USER` and `DB_PUBLIC_PASSWORD`.
 - The admin route family uses `Connection::getAdminConnection()` with `DB_USER` and `DB_PASSWORD`.
-- The public role is limited to operations needed by student workflows. The role can read shared tables and submit reports, claims, evidence, images, matches, and notifications.
-- The public role cannot update `registration_status`, `reviewed_by`, or `reviewed_at`. Approval and rejection belong to the admin role. A rejected student resubmits through the `resubmit_registration()` function, which performs only the `rejected` to `pending` reset.
-- The public role reads `student_id_images` through column-level grants (`user_id`, `storage_key`, `mime_type`, `created_at`), not a table-wide `SELECT`.
-- The admin role has broader access for account, settings, item, report, claim, and image management, including deleting student ID images after review.
-- No application connection should use PostgreSQL's built-in `postgres` superuser.
+- The public user is limited to operations needed by student workflows. The user can read shared tables and submit reports, claims, evidence, images, matches, and notifications.
+- The public user cannot update `registration_status`, `reviewed_by`, or `reviewed_at`. Approval and rejection belong to the admin role. A rejected student resubmits through the `resubmit_registration()` stored procedure, which performs only the `rejected` to `pending` reset.
+- The public user reads `student_id_images` through column-level grants (`user_id`, `storage_key`, `mime_type`, `created_at`), not a table-wide `SELECT`.
+- The admin user has broader access for account, settings, item, report, claim, and image management, including deleting student ID images after review.
+- No application connection should use MariaDB/MySQL's built-in `root` superuser.
 
-Database grants limit operations, but they do not identify the owner of a report or claim. Services enforce per-record ownership in addition to the database role.
+Database grants limit operations, but they do not identify the owner of a report or claim. Services enforce per-record ownership in addition to the database user.
 
 ## Deployment boundary
 
@@ -82,6 +82,6 @@ For local demonstrations, run `php -S 127.0.0.1:8000 -t public` and use `/api/pu
 
 ## Credential handling
 
-Keep real database passwords and integration keys in the local `.env` file or in the admin settings table, not in Git. Do not commit `.env`, provider credentials, uploaded personal data, or database dumps. Change the bootstrap Super Administrator and Account Reviewer passwords after the first login. Run the sample role script with private passwords as a PostgreSQL administrator during setup.
+Keep real database passwords and integration keys in the local `.env` file or in the admin settings table, not in Git. Do not commit `.env`, provider credentials, uploaded personal data, or database dumps. Change the bootstrap Super Administrator and Account Reviewer passwords after the first login. Run the sample role script with private passwords as a MariaDB administrator during setup.
 
 See [setup](setup.md) for configuration, [architecture](architecture.md) for request flow, and [database reference](database.md) for roles and constraints.

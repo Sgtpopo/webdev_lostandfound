@@ -13,9 +13,10 @@ class Connection
             $dbuser = $env['DB_USER'];
             $dbpass = $env['DB_PASSWORD'];
 
-            $connect = new PDO("pgsql:host=$dbhost;port=$dbport;dbname=$dbname",$dbuser,$dbpass);
+            $connect = new PDO("mysql:host=$dbhost;port=$dbport;dbname=$dbname;charset=utf8mb4",$dbuser,$dbpass);
 
             $connect->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+            $connect->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
             return $connect;
 
@@ -36,9 +37,10 @@ class Connection
             $dbuser = $env['DB_PUBLIC_USER'];
             $dbpass = $env['DB_PUBLIC_PASSWORD'];
 
-            $connect = new PDO("pgsql:host=$dbhost;port=$dbport;dbname=$dbname",$dbuser,$dbpass);
+            $connect = new PDO("mysql:host=$dbhost;port=$dbport;dbname=$dbname;charset=utf8mb4",$dbuser,$dbpass);
 
             $connect->setAttribute(PDO::ATTR_EMULATE_PREPARES, false);
+            $connect->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
             return $connect;
 

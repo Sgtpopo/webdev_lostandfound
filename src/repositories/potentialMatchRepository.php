@@ -68,8 +68,7 @@ class PotentialMatchRepository {
         $stmt = $this->connection->prepare(
             'INSERT INTO potential_matches (report_id, item_id, semantic_score)
             VALUES (:reportId, :itemId, :semanticScore)
-            ON CONFLICT (report_id, item_id)
-            DO UPDATE SET semantic_score = EXCLUDED.semantic_score'
+            ON DUPLICATE KEY UPDATE semantic_score = VALUES(semantic_score)'
         );
 
         return $stmt->execute([
@@ -81,11 +80,9 @@ class PotentialMatchRepository {
 
     public function deleteByIdAndReportCode(int $matchId, string $reportCode): bool {
         $stmt = $this->connection->prepare(
-            'DELETE FROM potential_matches AS pm
-             USING lost_reports AS lr
-             WHERE pm.report_id = lr.lost_report_id
-                AND lr.report_code = :reportCode
-                AND pm.match_id = :matchId'
+            'DELETE pm FROM potential_matches pm
+             INNER JOIN lost_reports lr ON pm.report_id = lr.lost_report_id
+             WHERE lr.report_code = :reportCode AND pm.match_id = :matchId'
         );
 
         $stmt->execute([

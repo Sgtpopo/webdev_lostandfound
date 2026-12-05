@@ -49,7 +49,8 @@ GRANT SELECT ON TABLE
     claim_evidence_images,
     potential_matches,
     notifications,
-    settings
+    settings,
+    password_reset_tokens
 TO lostandfound_public;
 
 -- Public submissions.
@@ -63,7 +64,8 @@ GRANT INSERT ON TABLE
     claim_evidence,
     claim_evidence_images,
     potential_matches,
-    notifications
+    notifications,
+    password_reset_tokens
 TO lostandfound_public;
 
 -- Public updates.
@@ -106,6 +108,16 @@ TO lostandfound_public;
 GRANT DELETE ON TABLE potential_matches
 TO lostandfound_public;
 
+-- Password reset codes are created, read, and consumed by the public API.
+-- They are single-use and expire, so the public role also needs DELETE to
+-- clear older codes when a new request is made.
+GRANT UPDATE (used_at)
+ON TABLE password_reset_tokens
+TO lostandfound_public;
+
+GRANT DELETE ON TABLE password_reset_tokens
+TO lostandfound_public;
+
 -- Sequences used by public submissions.
 GRANT USAGE, SELECT ON SEQUENCE
     users_user_id_seq,
@@ -117,5 +129,6 @@ GRANT USAGE, SELECT ON SEQUENCE
     claim_evidence_evidence_id_seq,
     claim_evidence_images_ev_image_id_seq,
     potential_matches_match_id_seq,
-    notifications_notification_id_seq
+    notifications_notification_id_seq,
+    password_reset_tokens_password_reset_token_id_seq
 TO lostandfound_public;

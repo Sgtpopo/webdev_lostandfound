@@ -10,6 +10,7 @@ class PublicController {
     private ImageService $imageService;
     private LocationService $locationService;
     private UserService $userService;
+    private PasswordResetService $passwordResetService;
     private NotificationService $notificationService;
     private PDO $connection;
 
@@ -24,6 +25,7 @@ class PublicController {
         $this->imageService = new ImageService($connection);
         $this->locationService = new LocationService($connection);
         $this->userService = new UserService($connection);
+        $this->passwordResetService = new PasswordResetService($connection);
         $this->notificationService = new NotificationService($connection);
     }
 
@@ -39,6 +41,16 @@ class PublicController {
                 RequestUtils::getRequestData(),
                 $this->getUpload('student_id') ?: $this->getUpload('student_id_image')
             ));
+            return;
+        }
+
+        if ($method === 'POST' && $path === '/api/public/auth/forgot-password') {
+            echo json_encode($this->passwordResetService->requestReset(RequestUtils::getRequestBody()));
+            return;
+        }
+
+        if ($method === 'POST' && $path === '/api/public/auth/reset-password') {
+            echo json_encode($this->passwordResetService->resetPassword(RequestUtils::getRequestBody()));
             return;
         }
 

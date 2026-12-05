@@ -65,5 +65,5 @@ A settings area exists for future notification integrations. Keep this minimal o
 
 ## Not in scope for this design round
 - Detailed system settings or API key configuration
-- Password reset or email verification flows
+- Email verification flows
 - How matching or notifications work behind the scenes

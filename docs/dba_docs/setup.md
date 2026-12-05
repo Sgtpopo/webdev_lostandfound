@@ -33,7 +33,7 @@ cd grp05_lostandfound
 
 Create the database `grp05_lostandfounddb`, then run the SQL files in this order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
+1. `sql/grp05_lostandfounddb_script.sql` creates the seventeen tables and indexes.
 2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, locations, the first Super Administrator, and the bootstrap Account Reviewer.
 3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin roles. Replace both placeholder passwords before running it as a PostgreSQL administrator.
 4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
@@ -145,7 +145,7 @@ curl -b /tmp/pupspot-admin.cookies \
 
 The application uses one HTTP entry point, `public/index.php`. It routes public requests through the restricted public role and administrative requests through the broader admin role. The admin routes must still be restricted to the campus private network or equivalent network controls because they expose administrative operations and the broader database role.
 
-Administrative authentication is implemented, but the application should still not expose admin routes to the public internet. The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+Administrative authentication is implemented, but the application should still not expose admin routes to the public internet. Students can request a single-use password reset code through their email or SMS channel. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 
 ## Troubleshooting
 

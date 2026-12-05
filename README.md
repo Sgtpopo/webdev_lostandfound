@@ -32,7 +32,7 @@ CREATE DATABASE grp05_lostandfounddb;
 
 Run the SQL scripts from `sql/` in this order:
 
-1. `sql/grp05_lostandfounddb_script.sql` creates the sixteen tables and indexes.
+1. `sql/grp05_lostandfounddb_script.sql` creates the seventeen tables and indexes.
 2. `sql/grp05_lostandfounddb_necessary_data_script.sql` inserts categories, campus locations, and the first Super Administrator.
 3. `sql/grp05_lostandfounddb_role_creation_sample_script.sql` creates the public and admin application roles and grants.
 4. `sql/grp05_lostandfounddb_demo_data_script.sql` optionally loads demonstration records.
@@ -156,6 +156,7 @@ The same server also serves the administrative API under `/api/admin/`. The admi
 ## 6. Authentication and access model
 
 - Students register with a name, student number, contact details, password, and exactly one student ID image. The account is created as `pending` and cannot log in until an administrator or account reviewer approves it. Login accepts an email address or student number.
+- A student who forgets a password can request a single-use six-digit reset code by email or SMS. Codes expire after 10 minutes, only a SHA-256 hash is stored, and the response does not reveal whether an account exists.
 - Approval and rejection notices are sent through the student's preferred contact channel (email or SMS). A rejected student can register again with the same student number.
 - The student ID image is available to reviewers while a registration is pending. It is deleted from storage and the database after the registration is approved or rejected, and again after a claim is approved or rejected.
 - Students can create and view only their own lost reports and claims. History and detail routes are tied to the signed-in account, and report cancellation and matches use the report ID. Report, claim, and evidence images are limited to the owner. Student ID images are admin-only.
@@ -167,7 +168,7 @@ The same server also serves the administrative API under `/api/admin/`. The admi
 - Administrator management and integration settings require `super_admin`.
 - The last Super Admin cannot be demoted, and an administrator cannot remove their own Super Admin role.
 
-The admin API is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, but the project does not include CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+The admin API is still intended to be reachable only through the campus private network or an equivalent trusted boundary. Authentication is implemented, including password reset by emailed or texted code, but the project does not include CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 
 ## 7. Deployment model
 

@@ -29,6 +29,8 @@ Students are created through registration but cannot log in until the registrati
 
 Student accounts store a unique student number, name, optional email and phone number, a contact preference, a password hash, registration status, and the review decision. Registration requires exactly one student ID image. Login accepts an email address or student number and succeeds only for `approved` accounts. Student sessions use `user_id` and `user` keys. Protected public routes re-read the account, clear the session if the account is missing, and return HTTP 403 if the account is no longer `approved`.
 
+A student who forgets a password can request a single-use six-digit code. The server sends it through the account's preferred contact channel, falling back to the other stored channel when needed. Only a SHA-256 hash is stored, codes expire after 10 minutes, and a successful reset invalidates all other outstanding codes for that account. The request response is the same for unknown, pending, rejected, and approved accounts.
+
 Administrator accounts store a name, a password hash, and a role. Login uses the administrator name and password. Admin sessions use `admin_id` and `admin` keys. Administrator names are unique at the application level, even though the database does not have a unique constraint on `admins.name`.
 
 The public and admin interfaces can run on different ports but share PHP's session storage for the same host. Namespaced session keys let a student session and an admin session coexist without being mistaken for one another.
@@ -74,7 +76,7 @@ Database grants limit operations, but they do not identify the owner of a report
 
 ## Deployment boundary
 
-The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative routes should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are present, but the project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+The application uses one HTTP entry point. `public/index.php` routes public requests through the restricted role and administrative requests through the broader role. Administrative routes should still be restricted to the campus private network or an equivalent trusted boundary. Application authentication and roles are present, and password reset uses single-use codes delivered by EmailJS or TextBee. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 
 For local demonstrations, run `php -S 127.0.0.1:8000 -t public` and use `/api/public/` and `/api/admin/` on the same origin. The single server does not create network isolation, so admin routes still need an external network boundary in deployment.
 

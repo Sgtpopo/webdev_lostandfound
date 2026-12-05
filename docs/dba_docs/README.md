@@ -1,6 +1,6 @@
 # PUP-SPOT project documentation
 
-This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 4, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a local semantic matching service.
+This folder documents the current PUP-SPOT campus Lost and Found system, reviewed against the working tree on December 5, 2026. The application is a PHP and PostgreSQL project with a single API entry point, public and admin route families, student and administrator authentication, and a local semantic matching service.
 
 ## Documentation map
 
@@ -10,8 +10,8 @@ This folder documents the current PUP-SPOT campus Lost and Found system, reviewe
 | [API reference](api.md) | Public and admin routes, access rules, payloads, uploads, and behavior |
 | [Architecture](architecture.md) | Frontend/backend structure, request flow, authentication, services, matching, and security boundaries |
 | [Architecture PDF](PUP_SPOT_Backend_Architecture.pdf) | Printable backend architecture and implementation summary |
-| [Database](database.md) | Sixteen tables, constraints, roles, image metadata, and initialization scripts |
-| [Schema](../../docs/schema.md) | Quick field-level schema reference for all sixteen tables |
+| [Database](database.md) | Seventeen tables, constraints, roles, image metadata, and initialization scripts |
+| [Schema](../../docs/schema.md) | Quick field-level schema reference for all seventeen tables |
 | [User roles](user-roles.md) | Student, admin, Super Admin, and guest responsibilities and route protection |
 | [Development history](development-history.md) | Implementation milestones and verification limits |
 | [Repository review](repository-review.md) | Current implementation notes and remaining verification work |

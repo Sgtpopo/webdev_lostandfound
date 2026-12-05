@@ -1,10 +1,10 @@
-# Repository review December 4, 2026
+# Repository review December 5, 2026
 
 Source baseline: current working tree. This review summarizes the backend structure and identifies limitations that should remain visible in project documentation.
 
 ## Current structure
 
-The repository now contains a fresh sixteen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
+The repository now contains a fresh seventeen-table PostgreSQL schema and a backend organized into controllers, services, repositories, entities, integrations, and utilities. The combined entry point selects the public or admin database connection from the route path. The source includes student and administrator authentication, password reset by emailed or texted code, profile management, student ID images, lost-report and claim ownership, claim evidence, locations, in-app notifications, integration settings, image access rules, and potential matching.
 
 The root README documents the database scripts, bootstrap administrator, database roles, environment settings, and the single local server:
 
@@ -55,7 +55,7 @@ The demo SQL script inserts sample potential matches directly with illustrative 
 - Verify TextBee and EmailJS delivery with approved test credentials and record provider responses.
 - Test session behavior on the single server with browser cookies and API clients.
 - Confirm filesystem permissions, backup and restore procedures, and cleanup behavior for image files.
-- Add CSRF protection, rate limiting, password reset, email verification, and session hardening before any production use.
+- Add CSRF protection, request rate limiting, email verification, and session hardening before any production use.
 - Implement and test the semantic matching service before describing it as complete.
 - Keep the SQL schema, API reference, frontend requests, and documentation synchronized as features change.
 

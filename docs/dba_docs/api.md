@@ -19,6 +19,8 @@ Every protected public route re-checks the student session against the `users` t
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
 | POST | `/api/public/auth/register` | Guest | Submit a student registration with one student ID image; the account waits for review |
+| POST | `/api/public/auth/forgot-password` | Guest | Send a single-use password reset code through the student's email or SMS channel |
+| POST | `/api/public/auth/reset-password` | Guest | Set a new password with a valid reset code |
 | POST | `/api/public/auth/login` | Guest | Log in an approved student with `identifier` (email or student number) and `password` |
 | POST | `/api/public/auth/logout` | Student session | Clear the student session |
 | GET | `/api/public/auth/me` | Student | Return the current student profile |
@@ -87,6 +89,34 @@ If the same student number belongs to a `rejected` registration, the request rep
 - Any other non-approved status is refused.
 
 Successful login regenerates the session ID and stores the student session.
+
+### Password reset
+
+`POST /api/public/auth/forgot-password` accepts JSON:
+
+~~~json
+{
+  "identifier": "student@example.com"
+}
+~~~
+
+`identifier` can be an email address or student number. For an `approved` account, the server creates a random single-use six-digit code, stores only its SHA-256 hash in `password_reset_tokens`, and sends the code through `default_contact_pref`. If the preferred channel is unavailable, it tries the other stored contact channel. Codes expire after 10 minutes, and a new request invalidates older unused codes for the same account.
+
+Unknown, pending, rejected, and approved identifiers all get HTTP 200 with the same message, so the route cannot be used to enumerate students. Pending and rejected accounts do not receive a code, and a missing `identifier` returns HTTP 400.
+
+`POST /api/public/auth/reset-password` accepts JSON:
+
+~~~json
+{
+  "token": "the code from the email or SMS message",
+  "password": "NewPassword123!",
+  "confirm_password": "NewPassword123!"
+}
+~~~
+
+`token` is the code from the message; `code` is accepted as an alias. The new password must be at least 8 characters. `confirm_password` is optional but must match when supplied. A valid code can be used once. Success returns HTTP 200 and does not create a session, so the student logs in again with the new password. Missing, expired, already-used, or non-approved account codes return HTTP 400 with `Invalid or expired password reset code.`
+
+Existing PHP sessions are not revoked by a password reset because the application does not maintain a server-side session registry. Request rate limiting is also not implemented, so a public deployment should add throttling in front of both password reset routes.
 
 ### Lost reports
 

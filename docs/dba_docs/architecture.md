@@ -31,7 +31,7 @@ Controllers -> Services -> Repositories -> PostgreSQL
 | `public/` | Student-facing page and the combined API entry point |
 | `admin/` | Administrative page and a compatibility entry-point shim |
 | `src/controllers/` | Route matching, session guards, JSON responses, image streaming |
-| `src/services/` | Account, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
+| `src/services/` | Account, password reset, registration review, item, report, claim, evidence, image, settings, notification, and matching logic |
 | `src/repositories/` | PDO queries for every table and lookup |
 | `src/entities/` | User, Admin, Item, LostReport, Claim, and ClaimEvidence value objects |
 | `src/db/` | Reads `.env` and creates the public and admin PDO connections |
@@ -49,6 +49,7 @@ Controllers -> Services -> Repositories -> PostgreSQL
 Authentication uses PHP native sessions through `src/utils/sessionUtils.php`:
 
 - Students register with a student number, name, contact details, password, and exactly one student ID image. The account starts as `pending` and creates no session. Login accepts an email address or student number only after approval; `pending` and `rejected` accounts get HTTP 403. Passwords use `password_hash()` and `password_verify()`.
+- Password reset is code-based. `POST /api/public/auth/forgot-password` sends a single-use six-digit code through the student's preferred email or SMS channel, and `POST /api/public/auth/reset-password` consumes it. Only a SHA-256 hash is stored, codes expire after 10 minutes, and the request response does not reveal whether an account exists.
 - Reviewers can view the student ID image while a registration is pending. The image is purged after approval or rejection, and again after a claim is approved or rejected.
 - Administrators log in with their name and password. Admin accounts have the role `admin`, `ac_reviewer`, or `super_admin`. The `ac_reviewer` role is limited to registration review, student account viewing, and student ID images.
 - Student and admin sessions use separate keys (`user`, `user_id`, `admin`, `admin_id`) so both can coexist in the same PHP session store.
@@ -72,9 +73,9 @@ Public item images are available without login. Lost-report, claim, and claim-ev
 
 ## Database model
 
-The schema has sixteen tables:
+The schema has seventeen tables:
 
-- Accounts: `users`, `admins`, `student_id_images`
+- Accounts: `users`, `admins`, `student_id_images`, `password_reset_tokens`
 - Lost and found records: `items`, `lost_reports`, `claims`, `claim_evidence`, `claim_evidence_images`
 - Matching and images: `potential_matches`, `item_images`, `lost_report_images`, `claim_images`
 - Configuration and messaging: `settings`, `notifications`
@@ -84,7 +85,7 @@ Found items reference one category and one location. `items.logged_by` records t
 
 Student accounts carry `registration_status` (`pending`, `approved`, or `rejected`), plus `reviewed_by` and `reviewed_at`. Registration creates a `pending` row and no session. Approval or rejection records the reviewing administrator. A rejected student can resubmit the same student number, which reuses the row, clears the review metadata, and returns it to `pending`. Resubmission runs through the `resubmit_registration()` database function, so the public role never receives direct `UPDATE` access to the review columns. `AccountReviewService` owns this workflow and commits the status change together with the in-app notification; email and SMS notices run after the commit and cannot roll it back.
 
-Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status.
+Potential matches are unique per report and item. `potential_matches.semantic_score` stores the final matching score from either the semantic client or the rule-based fallback. Settings have unique keys. Notifications belong to a student and have an `unread` or `read` status. Password reset codes belong to a student, store only a unique SHA-256 hash, expire after 10 minutes, and are marked used when consumed.
 
 ## Image handling
 
@@ -153,7 +154,7 @@ API key values are masked in settings responses. The database setting takes prec
 - Student ownership checks protect lost reports, claims, and their private images. Account history and detail routes verify the current account and check ownership on every request.
 - Lost-report and found-item dates and times are rejected when they are later than the current time in `Asia/Manila`. Search filters do not apply this restriction.
 - The public database role is restricted but still needs read access to shared lookup and account tables. Application-level guards provide the per-record ownership checks.
-- The project does not implement CSRF tokens, rate limiting, password reset, email verification, or multi-factor authentication.
+- Password reset is implemented with a single-use code delivered by EmailJS or TextBee. Existing PHP sessions are not revoked because there is no server-side session registry. The project does not implement CSRF tokens, request rate limiting, email verification, or multi-factor authentication.
 - Student ID images are sensitive. Keep `storage/` out of the web document root and back it up with the database.
 - The semantic service is optional and adds a second local process. Keep it bound to `127.0.0.1`, run it under a process manager in deployment, and treat an unavailable service as the rule-based fallback.
 
